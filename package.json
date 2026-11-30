@@ -1,0 +1,48 @@
+{
+  "name": "parquet-typescript",
+  "version": "0.1.0-rc.1",
+  "description": "TypeScript library for reading and writing Parquet files",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "imports": {
+    "#package-metadata": "./package.json"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/browser.js",
+      "worker": "./dist/browser.js",
+      "browser": "./dist/browser.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD_PARTY_NOTICES",
+    "docs"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-browser.mjs",
+    "test": "npm run build && node --test \"test/**/*.test.mjs\"",
+    "prepack": "npm run build",
+    "prebuild": "node scripts/clean.mjs",
+    "test:package": "node scripts/test-package.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "geographiclib-geodesic": "2.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "brotli": "2.1.0",
+    "buffer": "6.0.3",
+    "esbuild": "0.28.2",
+    "pako": "3.0.3",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}
