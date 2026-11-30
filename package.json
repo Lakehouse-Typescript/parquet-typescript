@@ -1,6 +1,6 @@
 {
   "name": "parquet-typescript",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0",
   "description": "TypeScript library for reading and writing Parquet files",
   "type": "module",
   "license": "Apache-2.0",

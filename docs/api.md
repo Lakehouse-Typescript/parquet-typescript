@@ -101,10 +101,11 @@ the file that describes its columns and row groups.
 | Decimal | String, such as `'12.50'` |
 | Map | `Map` |
 | Date | Number of days since 1970-01-01 |
-| Timestamp | `bigint` in the unit stored by the file, microseconds or nanoseconds |
+| Timestamp | `bigint` in microseconds for millisecond and microsecond timestamps, or in nanoseconds for nanosecond timestamps |
 | Legacy INT96 timestamp | `bigint` in microseconds |
 
-The reader can also read LZO-compressed pages.
+The reader can also read LZO-compressed pages. Time-of-day values are supported
+with millisecond or microsecond precision and returned as microseconds.
 
 ## Write options
 
@@ -123,7 +124,8 @@ structs, lists, and maps.
 | `columnEncodings` | Chooses how to store values in specific columns. |
 
 Writer compression choices are `uncompressed`, `snappy`, `gzip`, `zstd`,
-`brotli`, `lz4`, and `lz4_raw`. Use Node.js for Brotli writes.
+`brotli`, `lz4`, and `lz4_raw`. Use Node.js for Brotli writes. Prefer
+`lz4_raw` for new files. The legacy `lz4` codec is available for older tools.
 
 For floating-point numbers, you can choose `alp` if the tools that read your
 files support it. Use dots in a column path for nested fields.
@@ -143,6 +145,7 @@ const file = writeParquet(
 
 Other column encodings are `plain`, `byte-stream-split`,
 `delta-binary-packed`, `delta-length-byte-array`, and `delta-byte-array`.
-Choose an encoding that supports the column's type.
+Choose an encoding that supports the column's type. Use the exact column
+path so the writer can apply the override.
 
 See [Development](development.md) for package checks.
