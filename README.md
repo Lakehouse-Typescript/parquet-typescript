@@ -8,10 +8,10 @@ data in columns. You can read the columns you need and read rows one at a time.
 
 ## Quickstart
 
-Install the package in your app.
+Install [parquet-typescript from npm](https://www.npmjs.com/package/parquet-typescript).
 
 ```sh
-npm install parquet-typescript@0.1.0
+npm install parquet-typescript
 ```
 
 Save this as `example.mjs` in your app. It writes two rows to Parquet bytes in
