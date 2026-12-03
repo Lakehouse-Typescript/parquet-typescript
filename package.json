@@ -2,6 +2,14 @@
   "name": "parquet-typescript",
   "version": "0.1.0",
   "description": "TypeScript library for reading and writing Parquet files",
+  "keywords": [
+    "apache-parquet",
+    "parquet",
+    "parquet-format",
+    "columnar-storage",
+    "data-engineering",
+    "typescript"
+  ],
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -17,6 +25,11 @@
       "worker": "./dist/browser.js",
       "browser": "./dist/browser.js",
       "default": "./dist/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "browser": "./dist/internal.browser.js",
+      "default": "./dist/internal.js"
     }
   },
   "files": [
