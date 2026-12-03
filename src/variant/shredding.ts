@@ -1,14 +1,27 @@
 import {
-  variantDecimals, type VariantDecimalType,
+  variantDecimals,
+  type VariantDecimalType,
+  variantDecimalDigits,
+  variantDecimalType,
+  VariantType as ValueType,
 } from './scalar.js';
 import { IcebergError } from '../errors.js';
 import type { SchemaElement } from '../parquet/types.js';
 import { signedBytes } from '../values/conversion.js';
-import { encodeVariantObject, variantArrayItems, variantDictionary, variantObjectMembers } from './containers.js';
+import {
+  encodeVariantObject,
+  variantArrayItems,
+  variantDictionary,
+  variantObjectMembers,
+} from './containers.js';
 import type { Variant } from './value.js';
 import type { VariantDictionary } from './containers.js';
-import { readVariantPrimitive, variantIntegerType, variantType, variantTypeFamily } from './values.js';
-import { variantDecimalDigits, variantDecimalType, VariantType as ValueType } from './scalar.js';
+import {
+  readVariantPrimitive,
+  variantIntegerType,
+  variantType,
+  variantTypeFamily,
+} from './values.js';
 
 interface Observations {
   type?: ValueType;

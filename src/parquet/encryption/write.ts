@@ -4,14 +4,13 @@ import {
   FileCryptoMetaDataField,
   FileMetaDataField,
 } from '../thrift-fields.js';
-import { parquetGcmModuleOverhead } from '../format.js';
+import { parquetGcmModuleOverhead,encryptedMagic } from '../format.js';
 import crypto from 'node:crypto';
 import {
   createFileKey, encodeFileKey, type EncryptionWriter,
 } from '../../encryption/keys.js';
 import { IcebergError } from '../../errors.js';
 import { compactStruct, type WireStruct } from '../thrift.js';
-import { encryptedMagic } from '../format.js';
 import { frame, Module, moduleAAD, trailer } from './modules.js';
 import type { CryptoContext } from './modules.js';
 import { sealParquetBatch } from './seal.js';

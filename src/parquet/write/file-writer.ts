@@ -3,34 +3,34 @@ import {
   BloomFilterCompressionField,
   BloomFilterHashField,
   BloomFilterHeaderField,
-  BoundingBoxField,
   ColumnChunkField,
   ColumnIndexField,
-  ColumnMetaDataField,
   ColumnOrderField,
   DecimalTypeField,
   FileMetaDataField,
   GeographyTypeField,
   GeometryTypeField,
-  GeospatialStatisticsField,
   IntTypeField,
   KeyValueField,
   LogicalTypeField,
-  PageEncodingStatsField,
   RowGroupField,
   SchemaElementField,
-  SizeStatisticsField,
-  StatisticsField,
   SortingColumnField,
   TimeTypeField,
   TimeUnitField,
   VariantTypeField,
 } from '../thrift-fields.js';
 import { IcebergError } from '../../errors.js';
-import { littleEndian, parquetMagicLE, parquetCodecs as codecs, parquetConvertedTypes as convertedTypes, parquetEncodingId, parquetOrders as orders, parquetPageTypeId, parquetRepetitions as repetitions, parquetTypes as physicalTypes } from '../format.js';
+import {
+  littleEndian,
+  parquetMagicLE,
+  parquetConvertedTypes as convertedTypes,
+  parquetOrders as orders,
+  parquetRepetitions as repetitions,
+  parquetTypes as physicalTypes,
+} from '../format.js';
 import { geographyAlgorithms as edges } from '../../geospatial/index.js';
 import type {
-  BoundingBox,
   CompressionCodec,
   KeyValue,
   PageLocation,
@@ -41,14 +41,12 @@ import { parquetSchemaPaths } from '../layout.js';
 import { maxSchemaElements } from '../schema.js';
 import { Compact, WireNumber, writeCompactStruct } from '../thrift.js';
 import type {
-  ChunkStatistics,
   Compressors,
   PageIndexes,
-  WrittenColumnMetadata,
   WrittenRowGroup,
 } from './types.js';
-import { parquetStatistic } from './values.js';
 import { compressSnappyPage } from '../../compression/snappy-compress.js';
+import { columnMetadata } from './column-metadata.js';
 
 
 function enumId(values: readonly string[], name: string): number {
@@ -167,93 +165,6 @@ function schemaElement(element: SchemaElement): Record<string, unknown> {
     [SchemaElementField.precision]: element.precision,
     [SchemaElementField.fieldId]: element.field_id,
     [SchemaElementField.logicalType]: logicalType(element.logical_type),
-  };
-}
-
-function statistics(
-  element: SchemaElement,
-  stats: ChunkStatistics,
-): Record<string, unknown> {
-  const legacyLower = stats.min === undefined ? undefined : parquetStatistic(element, stats.min, false);
-  const legacyUpper = stats.max === undefined ? undefined : parquetStatistic(element, stats.max, true);
-  const lower = stats.min_value === undefined ? undefined : parquetStatistic(element, stats.min_value, false);
-  const upper = stats.max_value === undefined ? undefined : parquetStatistic(element, stats.max_value, true);
-  return {
-    [StatisticsField.max]: legacyUpper?.bytes,
-    [StatisticsField.min]: legacyLower?.bytes,
-    [StatisticsField.nullCount]: stats.null_count,
-    [StatisticsField.distinctCount]: stats.distinct_count,
-    [StatisticsField.maxValue]: upper?.bytes,
-    [StatisticsField.minValue]: lower?.bytes,
-    [StatisticsField.isMaxValueExact]: stats.is_max_value_exact === false || upper?.truncated ? false : stats.is_max_value_exact,
-    [StatisticsField.isMinValueExact]: stats.is_min_value_exact === false || lower?.truncated ? false : stats.is_min_value_exact,
-    [StatisticsField.nanCount]: stats.nan_count,
-  };
-}
-
-function bounds(box: BoundingBox): Record<string, WireNumber> {
-  const fields: Record<string, WireNumber> = {};
-  const axes: [string, number | undefined][] = [
-    [BoundingBoxField.xmin, box.xmin],
-    [BoundingBoxField.xmax, box.xmax],
-    [BoundingBoxField.ymin, box.ymin],
-    [BoundingBoxField.ymax, box.ymax],
-    [BoundingBoxField.zmin, box.zmin],
-    [BoundingBoxField.zmax, box.zmax],
-    [BoundingBoxField.mmin, box.mmin],
-    [BoundingBoxField.mmax, box.mmax],
-  ];
-  for (const [key, value] of axes) {
-    if (value !== undefined) {
-      fields[key] = new WireNumber(Compact.Double, value);
-    }
-  }
-  return fields;
-}
-
-function columnMetadata(
-  column: WrittenColumnMetadata,
-  element: SchemaElement,
-): Record<string, unknown> {
-  const spatial = column.geospatial_statistics;
-  return {
-    [ColumnMetaDataField.type]: enumId(physicalTypes, column.type),
-    [ColumnMetaDataField.encodings]: column.encodings.map(
-      (encoding) => parquetEncodingId[encoding],
-    ),
-    [ColumnMetaDataField.pathInSchema]: column.path_in_schema,
-    [ColumnMetaDataField.codec]: enumId(codecs, column.codec),
-    [ColumnMetaDataField.numValues]: column.num_values,
-    [ColumnMetaDataField.totalUncompressedSize]:
-      column.total_uncompressed_size,
-    [ColumnMetaDataField.totalCompressedSize]: column.total_compressed_size,
-    [ColumnMetaDataField.dataPageOffset]: column.data_page_offset,
-    [ColumnMetaDataField.indexPageOffset]: column.index_page_offset,
-    [ColumnMetaDataField.dictionaryPageOffset]: column.dictionary_page_offset,
-    [ColumnMetaDataField.keyValueMetadata]: column.key_value_metadata?.map((item) => ({
-      [KeyValueField.key]: item.key,
-      [KeyValueField.value]: item.value,
-    })),
-    [ColumnMetaDataField.statistics]:
-      column.statistics && statistics(element, column.statistics),
-    [ColumnMetaDataField.encodingStats]: column.encoding_stats?.map(
-      (entry) => ({
-        [PageEncodingStatsField.pageType]: parquetPageTypeId[entry.page_type],
-        [PageEncodingStatsField.encoding]: parquetEncodingId[entry.encoding],
-        [PageEncodingStatsField.count]: entry.count,
-      }),
-    ),
-    [ColumnMetaDataField.bloomFilterOffset]: column.bloom_filter_offset,
-    [ColumnMetaDataField.bloomFilterLength]: column.bloom_filter_length,
-    [ColumnMetaDataField.sizeStatistics]: column.size_statistics && {
-      [SizeStatisticsField.unencodedByteArrayDataBytes]: column.size_statistics.unencoded_byte_array_data_bytes,
-      [SizeStatisticsField.repetitionLevelHistogram]: column.size_statistics.repetition_level_histogram,
-      [SizeStatisticsField.definitionLevelHistogram]: column.size_statistics.definition_level_histogram,
-    },
-    [ColumnMetaDataField.geospatialStatistics]: spatial && {
-      [GeospatialStatisticsField.bbox]: spatial.bbox && bounds(spatial.bbox),
-      [GeospatialStatisticsField.geospatialTypes]: spatial.geospatial_types,
-    },
   };
 }
 
@@ -460,16 +371,18 @@ export class ParquetWriter {
               [ColumnChunkField.columnIndexOffset]: chunk.column_index_offset,
               [ColumnChunkField.columnIndexLength]: chunk.column_index_length,
               [ColumnChunkField.cryptoMetadata]: chunk.crypto_metadata,
-              [ColumnChunkField.encryptedColumnMetadata]: chunk.encrypted_column_metadata,
+              [ColumnChunkField.encryptedColumnMetadata]:
+                chunk.encrypted_column_metadata,
             };
           }),
           [RowGroupField.totalByteSize]: group.total_byte_size,
           [RowGroupField.numRows]: group.num_rows,
-          [RowGroupField.sortingColumns]: group.sorting_columns?.map((column) => ({
-            [SortingColumnField.columnIdx]: column.column_idx,
-            [SortingColumnField.descending]: column.descending,
-            [SortingColumnField.nullsFirst]: column.nulls_first,
-          })),
+          [RowGroupField.sortingColumns]:
+            group.sorting_columns?.map((column) => ({
+              [SortingColumnField.columnIdx]: column.column_idx,
+              [SortingColumnField.descending]: column.descending,
+              [SortingColumnField.nullsFirst]: column.nulls_first,
+            })),
           [RowGroupField.fileOffset]: group.file_offset,
           [RowGroupField.totalCompressedSize]: group.total_compressed_size,
           [RowGroupField.ordinal]: group.ordinal,

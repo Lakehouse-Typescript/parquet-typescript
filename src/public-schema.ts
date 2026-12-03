@@ -1,11 +1,20 @@
 import { IcebergError } from './errors.js';
 import { validateSchema } from './metadata/schema.js';
-import type { Field, IcebergType, Primitive, Schema } from './metadata/types.js';
+import type {
+  Field,
+  IcebergType,
+  Primitive,
+  Schema,
+} from './metadata/types.js';
 import { storedParquetPrimitive } from './parquet/read/layout.js';
 import { parquetListElement } from './parquet/schema.js';
 import type { SchemaTree } from './parquet/types.js';
 
-import type { ParquetField, ParquetSchema, ParquetType } from './schema-types.js';
+import type {
+  ParquetField,
+  ParquetSchema,
+  ParquetType,
+} from './schema-types.js';
 
 export const emptySchema: Schema = {
   type: 'struct', 'schema-id': 0, fields: [],
@@ -14,13 +23,15 @@ export const emptySchema: Schema = {
 export function writeSchema(fields: ParquetSchema): Schema {
   let nextId = 1;
   const convertType = (type: ParquetType): IcebergType => {
-    if (typeof type === 'string') return type;
+    if (typeof type === 'string') {return type;}
     switch (type.type) {
       case 'struct':
         return { type: 'struct', fields: type.fields.map(convertField) };
       case 'list':
         return {
-          type: 'list', 'element-id': nextId++, element: convertType(type.element),
+          type: 'list',
+          'element-id': nextId++,
+          element: convertType(type.element),
           'element-required': type.elementRequired ?? false,
         };
       case 'map':
@@ -40,8 +51,12 @@ export function writeSchema(fields: ParquetSchema): Schema {
 }
 
 function inferPrimitive(node: SchemaTree): Primitive {
-  const { type, logical_type, converted_type } = node.element;
-  switch (logical_type?.type ?? converted_type) {
+  const {
+    type,
+    logical_type: logicalType,
+    converted_type: convertedType,
+  } = node.element;
+  switch (logicalType?.type ?? convertedType) {
     case 'ENUM':
     case 'JSON': return 'string';
     case 'BSON': return 'binary';
@@ -58,31 +73,38 @@ export function readSchema(
   const ids = new Set<number>();
   function collectIds(node: SchemaTree) {
     const id = node.element.field_id;
-    if (id !== undefined) ids.add(id);
+    if (id !== undefined) {ids.add(id);}
     node.children.forEach(collectIds);
   }
   collectIds(tree);
   let nextId = 1;
   function fieldId(node: SchemaTree): number {
     const id = node.element.field_id;
-    if (id !== undefined) return id;
-    while (ids.has(nextId)) nextId++;
+    if (id !== undefined) {return id;}
+    while (ids.has(nextId)) {nextId++;}
     node.element = { ...node.element, field_id: nextId };
     return nextId++;
   }
   function fieldType(node: SchemaTree): IcebergType {
-    const annotation = node.element.logical_type?.type ?? node.element.converted_type;
+    const annotation =
+      node.element.logical_type?.type ?? node.element.converted_type;
     if (annotation === 'LIST') {
       const element = parquetListElement(node);
-      if (!element) throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet list');
+      if (!element) {
+        throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet list');
+      }
       return {
-        type: 'list', 'element-id': fieldId(element), element: fieldType(element),
+        type: 'list',
+        'element-id': fieldId(element),
+        element: fieldType(element),
         'element-required': element.element.repetition_type !== 'OPTIONAL',
       };
     }
     if (annotation === 'MAP') {
       const [key, value] = node.children[0]?.children ?? [];
-      if (!key || !value) throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet map');
+      if (!key || !value) {
+        throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet map');
+      }
       return {
         type: 'map', 'key-id': fieldId(key), key: fieldType(key),
         'value-id': fieldId(value), value: fieldType(value),
@@ -97,13 +119,21 @@ export function readSchema(
   function field(node: SchemaTree): Field {
     return {
       id: fieldId(node), name: node.element.name,
-      required: node.element.repetition_type === 'REQUIRED', type: fieldType(node),
+      required: node.element.repetition_type === 'REQUIRED',
+      type: fieldType(node),
     };
   }
-  const byName = new Map(tree.children.map((node) => [node.element.name, node]));
+  const byName = new Map(
+    tree.children.map((node) => [node.element.name, node]),
+  );
   const selected = columns?.map((name) => {
     const node = byName.get(name);
-    if (!node) throw new IcebergError('INVALID_ARGUMENT', `Unknown Parquet column: ${name}`);
+    if (!node) {
+      throw new IcebergError(
+        'INVALID_ARGUMENT',
+        `Unknown Parquet column: ${name}`,
+      );
+    }
     return node;
   }) ?? tree.children;
   return { ...emptySchema, fields: selected.map(field) };

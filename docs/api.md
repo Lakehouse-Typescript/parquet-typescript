@@ -11,7 +11,11 @@ write.
 
 ```ts
 import { readFile, writeFile } from 'node:fs/promises';
-import { readParquet, writeParquet, type ParquetSchema } from 'parquet-typescript';
+import {
+  readParquet,
+  writeParquet,
+  type ParquetSchema,
+} from 'parquet-typescript';
 
 const schema = [
   { name: 'id', type: 'long', required: true },
@@ -74,10 +78,10 @@ array. For an HTTP source, send a byte range request from `offset` through
 
 | Option | What it does |
 | --- | --- |
-| `columns` | Reads only the top-level columns you name. Omit it to read all columns. |
-| `limit` | Sets the maximum number of rows to return. Use `0` to skip file reads. |
-| `signal` | Cancels the read. The reader passes the signal to your range source. |
-| `rowGroupConcurrency` | Lets the reader load several row groups at once. It still returns rows in file order. |
+| `columns` | Selects top-level columns. Omit it to read all columns. |
+| `limit` | Maximum rows to return. `0` skips file reads. |
+| `signal` | Cancels the read and is passed to the range source. |
+| `rowGroupConcurrency` | Loads row groups in parallel, preserving file order. |
 | `readLimits` | Controls how much data the reader can read or decode. |
 
 A **row group** is a block of rows in a Parquet file. A **page** is a smaller
@@ -90,8 +94,8 @@ the file that describes its columns and row groups.
 | `parquetStoredPageBytes` | Bytes in one page as stored in the file. |
 | `parquetDecodedPageBytes` | Bytes in one page after decompression. |
 | `parquetPageValues` | Number of values in one page. |
-| `inFlightReadBytes` | Total bytes requested by reads that are still running. Set it high enough for each individual request. |
-| `readAheadBufferBytes` | Bytes used to read and keep data before it is needed. |
+| `inFlightReadBytes` | Bytes requested by reads that are still running. |
+| `readAheadBufferBytes` | Bytes read and retained before they are needed. |
 
 ## Values returned by the reader
 
@@ -101,7 +105,7 @@ the file that describes its columns and row groups.
 | Decimal | String, such as `'12.50'` |
 | Map | `Map` |
 | Date | Number of days since 1970-01-01 |
-| Timestamp | `bigint` in microseconds for millisecond and microsecond timestamps, or in nanoseconds for nanosecond timestamps |
+| Timestamp | `bigint` in microseconds or nanoseconds, based on precision |
 | Legacy INT96 timestamp | `bigint` in microseconds |
 
 The reader can also read LZO-compressed pages. Time-of-day values are supported
@@ -116,7 +120,7 @@ structs, lists, and maps.
 | Option | What it does |
 | --- | --- |
 | `compression` | Chooses how data is compressed. The default is `snappy`. |
-| `compressionLevel` | Sets the compression level for a codec that supports it. |
+| `compressionLevel` | Sets the level for codecs that support it. |
 | `rowGroupSizeBytes` | Sets the target size of a row group. |
 | `pageSizeBytes` | Sets the target page size. |
 | `pageRowLimit` | Sets the maximum number of rows per page. |

@@ -8,7 +8,9 @@ data in columns. You can read the columns you need and read rows one at a time.
 
 ## Quickstart
 
-Install [parquet-typescript from npm](https://www.npmjs.com/package/parquet-typescript).
+Install [parquet-typescript from npm][npm-package].
+
+[npm-package]: https://www.npmjs.com/package/parquet-typescript
 
 ```sh
 npm install parquet-typescript
@@ -35,11 +37,13 @@ console.log(rows.map((row) => row.message).join('\n'));
 ```
 
 Run `node example.mjs`. You should see `started` and `finished` on separate
-lines. To save the bytes to disk, follow the [file example](docs/api.md#read-and-write-a-local-file).
+lines. To save the bytes to disk, follow the
+[file example](docs/api.md#read-and-write-a-local-file).
 
 ## Documentation
 
-- Read a local file or read rows one at a time. [Read and write files](docs/api.md)
+- Read a local file or read rows one at a time.
+  [Read and write files](docs/api.md)
 - Set read limits, pick compression, or use ALP for numbers.
   [Reader and writer options](docs/api.md#read-options)
 - Run checks, verify a package archive, or port a change.

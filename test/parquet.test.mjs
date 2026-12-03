@@ -40,10 +40,20 @@ test('reads independently written dictionary data without field IDs', async () =
   const bytes = await readFile(
     new URL('./fixtures/duckdb-padded-runs.parquet', import.meta.url),
   );
-  const expected = Array.from({ length: 25 }, (_, i) => ({
-    value: i % 5 === 0 ? 'A' : i % 3 === 0 ? 'B' : 'C',
-    label: i % 7 === 0 ? null : i % 2 === 0 ? 'even' : 'odd',
-  }));
+const expected = Array.from({ length: 25 }, (_, i) => {
+  let value = 'C';
+  if (i % 3 === 0) {value = 'B';}
+  if (i % 5 === 0) {value = 'A';}
+  let label;
+  if (i % 7 === 0) {
+    label = null;
+  } else if (i % 2 === 0) {
+    label = 'even';
+  } else {
+    label = 'odd';
+  }
+  return { value, label };
+});
   assert.deepEqual(await readParquet(bytes), expected);
   const file = {
     size: bytes.length,
@@ -54,7 +64,10 @@ test('reads independently written dictionary data without field IDs', async () =
   const projected = await Array.fromAsync(streamParquet(file, {
     columns: ['label'], limit: 10,
   }));
-  assert.deepEqual(projected, expected.slice(0, 10).map(({ label }) => ({ label })));
+  assert.deepEqual(
+    projected,
+    expected.slice(0, 10).map(({ label }) => ({ label })),
+  );
 });
 
 test('range projection avoids fetching a large unselected column', async () => {
@@ -80,14 +93,23 @@ test('range projection avoids fetching a large unselected column', async () => {
 });
 
 test('rejects a corrupt footer and unknown projected columns', async () => {
-  await assert.rejects(readParquet(new Uint8Array(16)), /Parquet.*(?:header|magic)/);
+  await assert.rejects(
+    readParquet(new Uint8Array(16)),
+    /Parquet.*(?:header|magic)/,
+  );
   const bytes = writeParquet(schema, rows);
-  await assert.rejects(readParquet(bytes, { columns: ['missing'] }), /Unknown Parquet column/);
+  await assert.rejects(
+    readParquet(bytes, { columns: ['missing'] }),
+    /Unknown Parquet column/,
+  );
 });
 
 test('browser bundle exports the same standalone API', async () => {
   const browser = await import('../dist/browser.js');
-  assert.deepEqual(await browser.readParquet(browser.writeParquet(schema, rows)), rows);
+  assert.deepEqual(
+    await browser.readParquet(browser.writeParquet(schema, rows)),
+    rows,
+  );
 });
 
 test('preserves the full unsigned integer range in PyArrow files', async () => {

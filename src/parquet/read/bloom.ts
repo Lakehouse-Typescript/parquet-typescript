@@ -5,7 +5,13 @@ import {
   BloomFilterHeaderField,
 } from '../thrift-fields.js';
 import { bloomEpochDay } from '../../values/temporal.js';
-import { bloomInteger } from '../../values/conversion.js';
+import {
+  binary,
+  bloomInteger,
+  decimalValue,
+  signedBytes,
+  uuidBytes,
+} from '../../values/conversion.js';
 import { parquetGcmModuleOverhead } from '../format.js';
 import { IcebergError } from '../../errors.js';
 import type { ColumnMetaData, RowGroup, SchemaElement } from '../types.js';
@@ -15,7 +21,6 @@ import type { WireStruct } from '../thrift.js';
 import type { BufferRangeFile } from '../../io/file-io.js';
 import { decimalParts, fixedSize } from '../../metadata/schema.js';
 import type { Primitive } from '../../metadata/types.js';
-import { binary, decimalValue, signedBytes, uuidBytes } from '../../values/conversion.js';
 
 export type ParquetBloomReader = (
   group: RowGroup,

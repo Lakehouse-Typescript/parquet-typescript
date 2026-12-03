@@ -5,10 +5,9 @@ import { parquetEncodingId as encodings } from '../format.js';
 import { wireStruct } from '../thrift.js';
 import { packPlainUtf8 } from './dictionary.js';
 import type { ColumnDictionary } from './dictionary.js';
-import { inflate, nonNegative } from './page-body.js';
+import { inflate, nonNegative,isolateParquetPayload } from './page-body.js';
 import { plain } from './page-data.js';
 import type { ParquetPageDecoder } from './page-data.js';
-import { isolateParquetPayload } from './page-body.js';
 import { parquetUtf8Value } from './values.js';
 
 export function decodeDictionaryPage(

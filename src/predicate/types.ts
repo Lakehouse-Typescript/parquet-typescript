@@ -1,8 +1,17 @@
 import type { FunctionReference } from '../expressions/function.js';
 import type { FunctionDataType } from '../function/data-type.js';
 import type { ColumnReference } from '../metadata/fields.js';
-import type { ContentFileDescriptor, Partition, PartitionSummary } from '../manifests/model.js';
-import type { Field, IcebergType, PartitionSpec, Primitive } from '../metadata/types.js';
+import type {
+  ContentFileDescriptor,
+  Partition,
+  PartitionSummary,
+} from '../manifests/model.js';
+import type {
+  Field,
+  IcebergType,
+  PartitionSpec,
+  Primitive,
+} from '../metadata/types.js';
 import type { BoundingBox } from '../parquet/types.js';
 
 export type Comparison = 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte';

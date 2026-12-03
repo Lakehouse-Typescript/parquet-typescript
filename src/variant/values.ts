@@ -9,7 +9,14 @@ import {
 import { IcebergError } from '../errors.js';
 import { decimalParts, fixedSize } from '../metadata/schema.js';
 import type { Primitive } from '../metadata/types.js';
-import { binary, decodeUtf8, floorDivide, formatDecimal, formatUuid, signedValue } from '../values/conversion.js';
+import {
+  binary,
+  decodeUtf8,
+  floorDivide,
+  formatDecimal,
+  formatUuid,
+  signedValue,
+} from '../values/conversion.js';
 import { dateToTimestamp } from '../values/temporal.js';
 import { primitiveValue } from '../values/primitive.js';
 import { variantDictionary, variantObjectMembers } from './containers.js';

@@ -1,6 +1,9 @@
 import { type TrackedContent, type TrackingStatus } from '../wire.js';
 import type { DataFormat } from '../../io/formats.js';
-import type { ColocatedDeletionVector, ContentFileDescriptor } from '../model.js';
+import type {
+  ColocatedDeletionVector,
+  ContentFileDescriptor,
+} from '../model.js';
 import type { Field, IcebergType } from '../../metadata/types.js';
 
 export interface V4Tracking {

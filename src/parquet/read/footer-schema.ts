@@ -11,7 +11,11 @@ import {
   VariantTypeField,
 } from '../thrift-fields.js';
 import { IcebergError } from '../../errors.js';
-import { parquetConvertedTypes, parquetRepetitions, parquetTypes } from '../format.js';
+import {
+  parquetConvertedTypes,
+  parquetRepetitions,
+  parquetTypes,
+} from '../format.js';
 import { geographyAlgorithms as parquetEdges } from '../../geospatial/index.js';
 import { wireStruct, type WireStruct } from '../thrift.js';
 import type { SchemaElement, TimeUnit } from '../types.js';

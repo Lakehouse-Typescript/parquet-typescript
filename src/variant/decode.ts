@@ -8,9 +8,8 @@ import {
 } from './containers.js';
 import type { Variant } from './value.js';
 import type { VariantValue } from './index.js';
-import { variantScalar } from './scalar.js';
+import { variantScalar,VariantType } from './scalar.js';
 import { readVariantPrimitive, variantType } from './values.js';
-import { VariantType } from './scalar.js';
 import { checkVariantDepth, variantBytes } from './value.js';
 
 type Container =

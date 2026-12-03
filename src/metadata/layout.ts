@@ -5,7 +5,17 @@ import {
   partitionParameter,
 } from '../values/partition.js';
 import type { FormatVersion } from './values.js';
-import type { PartitionFieldInput, PartitionSpec, SortField, SortOrder, IcebergType, Primitive, Schema, TableMetadata, TransformSource } from './types.js';
+import type {
+  IcebergType,
+  PartitionFieldInput,
+  PartitionSpec,
+  Primitive,
+  Schema,
+  SortField,
+  SortOrder,
+  TableMetadata,
+  TransformSource,
+} from './types.js';
 import {
   MAX_USER_FIELD_ID, array, integer, metadataId, object,
   optionalMetadataValue, string,

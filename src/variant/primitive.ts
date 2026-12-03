@@ -9,7 +9,12 @@ import {
 } from './scalar.js';
 import { IcebergError } from '../errors.js';
 import type { SchemaElement } from '../parquet/types.js';
-import { binary, signedBytes, signedValue, uuidBytes } from '../values/conversion.js';
+import {
+  binary,
+  signedBytes,
+  signedValue,
+  uuidBytes,
+} from '../values/conversion.js';
 import { parseTime } from '../values/temporal.js';
 
 export const variantNull = () => Buffer.of(0);

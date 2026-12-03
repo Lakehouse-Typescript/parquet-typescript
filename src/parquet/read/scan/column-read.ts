@@ -12,8 +12,16 @@ import type {
 import {
   parquetRangeBuffer, trackedParquetBuffer, type ParquetBuffer,
 } from './buffer.js';
-import { planFlatIndexedParquetRead, planFlatParquetRead, planNestedParquetRead } from '../chunk-plan.js';
-import { readFlatIndexedParquetChunks, readFlatParquetChunks, readNestedParquetChunks } from '../chunks.js';
+import {
+  planFlatIndexedParquetRead,
+  planFlatParquetRead,
+  planNestedParquetRead,
+} from '../chunk-plan.js';
+import {
+  readFlatIndexedParquetChunks,
+  readFlatParquetChunks,
+  readNestedParquetChunks,
+} from '../chunks.js';
 import type { ParquetReadLayout } from '../layout.js';
 import { parquetPageLimits } from '../limits.js';
 import {

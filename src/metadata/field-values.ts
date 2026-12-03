@@ -8,8 +8,19 @@ import {
   schemaFor,
   validateIcebergType,
 } from './schema.js';
-import { isArray, object, stringValues } from './values.js';
-import type { Field, IcebergType, Primitive, Schema, TableMetadata } from './types.js';
+import {
+  isArray,
+  isStoredValueExpression,
+  object,
+  stringValues,
+} from './values.js';
+import type {
+  Field,
+  IcebergType,
+  Primitive,
+  Schema,
+  TableMetadata,
+} from './types.js';
 import type { FormatVersion } from './values.js';
 import type { ParquetReadProjection } from '../io/read-projection.js';
 import { allowsPrimitivePromotion } from '../values/conversion.js';
@@ -17,7 +28,6 @@ import { equalKey } from '../values/equality-key.js';
 import { mapValue, type MapEntry } from '../values/map.js';
 import { primitiveValue } from '../values/primitive.js';
 import { dateToTimestamp, parseDate } from '../values/temporal.js';
-import { isStoredValueExpression } from './values.js';
 import { validateStoredValue } from '../expressions/stored-expression.js';
 
 const v3Types = new Set([

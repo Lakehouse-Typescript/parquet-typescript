@@ -1,10 +1,23 @@
 import { string } from '../metadata/values.js';
 import type { Primitive } from '../metadata/types.js';
 import { binary } from '../values/conversion.js';
-import { encodeVariantDictionary, encodeVariantObject, unpackVariant, variantArrayItems, variantDictionary, variantObjectMembers } from './containers.js';
+import {
+  encodeVariantDictionary,
+  encodeVariantObject,
+  unpackVariant,
+  variantArrayItems,
+  variantDictionary,
+  variantObjectMembers,
+} from './containers.js';
 import { variantBytes } from './value.js';
 import type { VariantDictionary } from './containers.js';
-import { castVariant, normalizedVariantPath, readVariantPrimitive, variantType, variantTypeFamily } from './values.js';
+import {
+  castVariant,
+  normalizedVariantPath,
+  readVariantPrimitive,
+  variantType,
+  variantTypeFamily,
+} from './values.js';
 import { variantDecimalType, VariantType } from './scalar.js';
 import type { VariantPrimitive } from './values.js';
 

@@ -1,5 +1,8 @@
 import { IcebergError } from './errors.js';
-import { decodeParquetFile, decodeParquetFileRows } from './parquet/read/decode.js';
+import {
+  decodeParquetFile,
+  decodeParquetFileRows,
+} from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
 import { encodeParquet } from './parquet/write/index.js';
 import { emptySchema, readSchema, writeSchema } from './public-schema.js';
@@ -13,7 +16,11 @@ import type {
 import { readLimit } from './io/read-limits.js';
 import { parquetEncodingPrefix } from './metadata/column-properties.js';
 
-export type { ParquetField, ParquetSchema, ParquetType } from './schema-types.js';
+export type {
+  ParquetField,
+  ParquetSchema,
+  ParquetType,
+} from './schema-types.js';
 export type { RangeFile } from './io/range-file.js';
 
 export type ParquetReadLimits = ParquetReadLimitOptions &
@@ -36,7 +43,14 @@ export type ParquetColumnEncoding =
   | 'alp';
 
 export interface ParquetWriteOptions {
-  compression?: 'uncompressed' | 'snappy' | 'gzip' | 'zstd' | 'brotli' | 'lz4' | 'lz4_raw';
+  compression?:
+    | 'uncompressed'
+    | 'snappy'
+    | 'gzip'
+    | 'zstd'
+    | 'brotli'
+    | 'lz4'
+    | 'lz4_raw';
   compressionLevel?: number;
   rowGroupSizeBytes?: number;
   pageVersion?: 'v1' | 'v2';
@@ -60,7 +74,11 @@ function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
       ),
     }),
     resolveSchema(_type, _path, tree) {
-      if (!tree) throw new Error('Parquet reader did not provide its schema');
+      if (!tree) {
+        throw new IcebergError(
+          'CORRUPT_DATA', 'Parquet reader did not provide its schema',
+        );
+      }
       return readSchema(tree, columns);
     },
   };
@@ -96,7 +114,9 @@ export function writeParquet(
     properties['write.parquet.compression-codec'] = options.compression;
   }
   if (options.compressionLevel !== undefined) {
-    properties['write.parquet.compression-level'] = String(options.compressionLevel);
+    properties['write.parquet.compression-level'] = String(
+      options.compressionLevel,
+    );
   }
   const sizes = [
     ['row-group-size-bytes', options.rowGroupSizeBytes],
@@ -109,7 +129,9 @@ export function writeParquet(
       properties['write.parquet.' + name] = String(value);
     }
   }
-  for (const [column, encoding] of Object.entries(options.columnEncodings ?? {})) {
+  for (const [column, encoding] of Object.entries(
+    options.columnEncodings ?? {},
+  )) {
     properties[parquetEncodingPrefix + column] = encoding;
   }
   return encodeParquet(writeSchema(schema), [...rows], properties);

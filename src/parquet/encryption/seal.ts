@@ -19,7 +19,15 @@ import {
   Compact, WireNumber, wireStruct, wireStructures, type WireStruct,
 } from '../thrift.js';
 import type { RowGroup } from '../types.js';
-import { chunkRange, footerStart, frame, maxModuleCount, Module, moduleAAD, ParquetEncryptionSizeError } from './modules.js';
+import {
+  chunkRange,
+  footerStart,
+  frame,
+  maxModuleCount,
+  Module,
+  moduleAAD,
+  ParquetEncryptionSizeError,
+} from './modules.js';
 import { plainMagic } from '../format.js';
 import type { CryptoContext } from './modules.js';
 import { plainIndex, rebaseOffsetIndex, sealColumn } from './seal-column.js';

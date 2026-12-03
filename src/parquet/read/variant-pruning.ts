@@ -3,10 +3,18 @@ import { decimalParts } from '../../metadata/schema.js';
 import type { Primitive } from '../../metadata/types.js';
 import { orderedParquetBounds, readParquetBound } from '../layout.js';
 import type { ParquetColumnStatistics } from '../layout.js';
-import type { PredicateMetrics, ValueRange, VariantField } from '../../predicate/types.js';
+import type {
+  PredicateMetrics,
+  ValueRange,
+  VariantField,
+} from '../../predicate/types.js';
 import { decodeUtf8, formatUuid } from '../../values/conversion.js';
 import { encodeShreddedVariantPrimitive } from '../../variant/primitive.js';
-import { castVariant, variantCastIsTotal, variantType } from '../../variant/values.js';
+import {
+  castVariant,
+  variantCastIsTotal,
+  variantType,
+} from '../../variant/values.js';
 import { variantDecimalType } from '../../variant/scalar.js';
 import { shreddedPath } from './variant-path.js';
 

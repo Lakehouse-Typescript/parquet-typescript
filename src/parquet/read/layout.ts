@@ -387,34 +387,28 @@ function integerParquetPrimitive(
   logical: SchemaElement['logical_type'],
   type: SchemaElement['type'],
 ): Primitive | undefined {
-  if (logical?.type !== 'INTEGER') return;
+  if (logical?.type !== 'INTEGER') {return;}
   if (logical.isSigned) {
     return unannotatedParquetPrimitive(
       type === 'INT32' || type === 'INT64' ? type : undefined, undefined,
     );
   }
-  if (type === 'INT64' && logical.bitWidth === 64) return 'uint64';
+  if (type === 'INT64' && logical.bitWidth === 64) {return 'uint64';}
   if (type === 'INT32') {
-    if (logical.bitWidth === 32) return 'uint32';
-    if (logical.bitWidth === 8 || logical.bitWidth === 16) return 'int';
+    if (logical.bitWidth === 32) {return 'uint32';}
+    if (logical.bitWidth === 8 || logical.bitWidth === 16) {return 'int';}
   }
 }
 
-function inferredParquetPrimitive(
+function annotatedParquetPrimitive(
   element: SchemaElement,
 ): Primitive | undefined {
   const {
     logical_type: logical,
     converted_type: converted,
     type,
-    precision,
-    scale,
     type_length: width,
   } = element;
-  const temporal = temporalParquetPrimitive(logical, converted);
-  if (temporal) {
-    return temporal;
-  }
   switch (logical?.type ?? converted) {
     case undefined:
       return unannotatedParquetPrimitive(type, width);
@@ -437,13 +431,6 @@ function inferredParquetPrimitive(
       break;
     case 'NULL':
       return 'unknown';
-    case 'DECIMAL': {
-      const decimal = decimalParquetPrimitive(logical, precision, scale);
-      if (decimal) {
-        return decimal;
-      }
-      break;
-    }
     case 'INTEGER':
       return integerParquetPrimitive(logical, type);
     case 'INT_8':
@@ -460,6 +447,25 @@ function inferredParquetPrimitive(
     case 'UINT_64':
       return 'uint64';
   }
+}
+
+function inferredParquetPrimitive(
+  element: SchemaElement,
+): Primitive | undefined {
+  const {
+    logical_type: logical,
+    converted_type: converted,
+    precision,
+    scale,
+  } = element;
+  const temporal = temporalParquetPrimitive(logical, converted);
+  if (temporal) {
+    return temporal;
+  }
+  if ((logical?.type ?? converted) === 'DECIMAL') {
+    return decimalParquetPrimitive(logical, precision, scale);
+  }
+  return annotatedParquetPrimitive(element);
 }
 
 export function storedParquetPrimitive(node: SchemaTree): Primitive {

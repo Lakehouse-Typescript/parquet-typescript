@@ -54,12 +54,13 @@ SHA-256 checksum in the `parquet-typescript-candidate` artifact on tag runs.
 
 ## Bring over changes from iceberg-typescript
 
-The [Parquet code in iceberg-typescript] is the source for shared reader and
-writer changes. Find the commit that made the change and record its ID.
+The shared reader and writer code comes from `src/parquet` in
+iceberg-typescript [source]. Find the commit that made the change and record
+its ID.
 Adjust its imports for this package, bring over the relevant tests, then
 run the unit and package checks above.
 
 The footer limits, footer buffer fix, LZO reads, and ALP writes came from
 commits `f591d86`, `3094caa`, `5a37abe`, and `1acc2b4`.
 
-[Parquet code in iceberg-typescript]: https://github.com/Lakehouse-Typescript/iceberg-typescript/tree/main/src/parquet
+[source]: https://github.com/Lakehouse-Typescript/iceberg-typescript

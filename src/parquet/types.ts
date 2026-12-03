@@ -2,8 +2,19 @@ import type { PackedUtf8 } from '../rows/packed-utf8.js';
 import type { NullableInt32Slice, PackedUtf8List } from '../rows/batches.js';
 import type { UniformBinaryPage } from './read/binary-page.js';
 
-import type { parquetCodecs, parquetConvertedTypes, parquetEncodings, parquetOrders, ParquetPageType, DecodedPrimitive, parquetRepetitions, parquetTypes } from './format.js';
-import type { geographyAlgorithms as parquetEdges } from '../geospatial/index.js';
+import type {
+  DecodedPrimitive,
+  parquetCodecs,
+  parquetConvertedTypes,
+  parquetEncodings,
+  parquetOrders,
+  ParquetPageType,
+  parquetRepetitions,
+  parquetTypes,
+} from './format.js';
+import type {
+  geographyAlgorithms as parquetEdges,
+} from '../geospatial/index.js';
 
 export type ParquetType = (typeof parquetTypes)[number];
 export type Encoding = (typeof parquetEncodings)[number];

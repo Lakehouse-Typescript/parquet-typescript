@@ -21,7 +21,9 @@ test('writes ALP floats and doubles in both page versions', async () => {
     { name: 'double', type: 'double' },
   ];
   const rows = Array.from({ length: 1_029 }, (_, index) => ({
-    float: index < 4 ? [null, -0, NaN, Infinity][index] : Math.fround(index / 8),
+    float: index < 4
+      ? [null, -0, NaN, Infinity][index]
+      : Math.fround(index / 8),
     double: index < 4 ? [null, -0, NaN, -Infinity][index] : index / 10,
   }));
   for (const pageVersion of ['v1', 'v2']) {
@@ -113,7 +115,10 @@ test('preserves exact NaN payloads in ALP exception values', () => {
   for (const [type, input] of [['FLOAT', floats], ['DOUBLE', doubles]]) {
     const encoded = encodeParquetAlp(input, type, 65536, 'reading');
     const decoded = readParquetAlp(encoded, input.length, type);
-    assert.deepEqual(new Uint8Array(decoded.buffer), new Uint8Array(input.buffer));
+    assert.deepEqual(
+      new Uint8Array(decoded.buffer),
+      new Uint8Array(input.buffer),
+    );
   }
 });
 

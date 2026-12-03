@@ -31,6 +31,7 @@ import {
 import type { ParquetFooterLayout } from './layout.js';
 import type { CachedParquetRead } from './scan/projection-cache.js';
 import type { ParquetMembership } from './pruning/types.js';
+import { valueDictionaryCache } from './scan/dictionary-cache.js';
 import { parquetRangeCache } from './ranges.js';
 import {
   checkReadLimit, hasParquetPageLimits, parquetFooterLimit,
@@ -73,7 +74,9 @@ export async function* decodeParquetBatches(
   ) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet file header');
   }
-  const footerLimit = parquetFooterLimit(options.readLimits?.parquetFooterBytes);
+  const footerLimit = parquetFooterLimit(
+    options.readLimits?.parquetFooterBytes,
+  );
   const length = parquetFooterLength(buffer, buffer.length, footerLimit);
   const footerOffset = buffer.length - length - 8;
   const { metadata, statistics } = parseParquetScanFooter(
@@ -146,25 +149,6 @@ interface LocalParquetFile {
   path: string;
   fingerprint: string;
   readSmallFile?: true;
-}
-
-function valueDictionaryCache(
-  cachedFile: CachedParquetRead,
-): ParquetMembership['valueDictionaries'] {
-  return {
-    get(type, group, column) {
-      const entry = cachedFile.cache.get(
-        `${cachedFile.key}:dictionary:${type}:${group}:${column}`,
-      );
-      return entry?.kind === 'valueDictionary' ? entry.values : undefined;
-    },
-    remember(type, group, column, values) {
-      cachedFile.cache.rememberValueDictionary(
-        `${cachedFile.key}:dictionary:${type}:${group}:${column}`,
-        values,
-      );
-    },
-  };
 }
 
 function readsWholeFile(

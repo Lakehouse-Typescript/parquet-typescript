@@ -38,6 +38,10 @@
     "docs"
   ],
   "scripts": {
+    "lint": "npm run lint:code && npm run lint:lines && npm run lint:names",
+    "lint:code": "oxlint . --disable-nested-config",
+    "lint:lines": "node scripts/check-line-length.mjs",
+    "lint:names": "node scripts/check-names.mjs",
     "build": "tsc -p tsconfig.json && node scripts/build-browser.mjs",
     "test": "npm run build && node --test \"test/**/*.test.mjs\"",
     "prepack": "npm run build",
@@ -54,6 +58,7 @@
     "brotli": "2.1.0",
     "buffer": "6.0.3",
     "esbuild": "0.28.2",
+    "oxlint": "1.95.0",
     "pako": "3.0.3",
     "playwright-core": "1.65.1",
     "typescript": "5.9.3"

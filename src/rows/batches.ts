@@ -1,7 +1,10 @@
 import type { Row } from './index.js';
 import { IcebergError } from '../errors.js';
 import type { PackedUtf8, Utf8Span } from './packed-utf8.js';
-import type { IntegerMembership, StringMembership } from '../predicate/types.js';
+import type {
+  IntegerMembership,
+  StringMembership,
+} from '../predicate/types.js';
 import type { ScanRowLimit } from '../parquet/read/row-limit.js';
 
 export type IntegerSelection = {

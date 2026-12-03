@@ -3,7 +3,17 @@ import { IcebergError } from '../errors.js';
 import { decimalParts, fixedSize } from '../metadata/schema.js';
 import { string } from '../metadata/values.js';
 import type { Primitive } from '../metadata/types.js';
-import { ambiguousUuidBounds, binary, decimalValue, decodeUtf8, formatDecimal, formatUuid, signedBytes, signedValue, uuidBytes } from '../values/conversion.js';
+import {
+  ambiguousUuidBounds,
+  binary,
+  decimalValue,
+  decodeUtf8,
+  formatDecimal,
+  formatUuid,
+  signedBytes,
+  signedValue,
+  uuidBytes,
+} from '../values/conversion.js';
 import { dateToTimestamp } from '../values/temporal.js';
 import { primitiveValue } from '../values/primitive.js';
 

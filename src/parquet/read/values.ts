@@ -1,14 +1,7 @@
 import { IcebergError } from '../../errors.js';
 import { isAscii } from 'node:buffer';
 import { littleEndian } from '../format.js';
-import {
-  brotliDecompressSync,
-  gunzipSync,
-  zstdDecompressSync,
-} from 'node:zlib';
 import { geospatialType } from '../../geospatial/index.js';
-import { decodeHadoopLz4, lz4Block } from '../../compression/lz4.js';
-import { lzoBlock } from '../../compression/lzo.js';
 import { asLong } from '../../metadata/values.js';
 import { decimalParts } from '../../metadata/schema.js';
 import type { Primitive } from '../../metadata/types.js';
@@ -19,38 +12,17 @@ import type {
   ParquetType,
   SchemaElement,
 } from '../types.js';
-import { decompressSnappy } from '../../compression/snappy.js';
 import { parquetDecimalReader } from './decimal-reader.js';
-import { binary, decodeUtf8, floorDivide, formatUuid, int32 } from '../../values/conversion.js';
+export { parquetCompressors } from './compressors.js';
+import {
+  binary,
+  decodeUtf8,
+  floorDivide,
+  formatUuid,
+  int32,
+} from '../../values/conversion.js';
 import { dateToTimestamp } from '../../values/temporal.js';
 import { primitiveValue } from '../../values/primitive.js';
-
-export const parquetCompressors: Compressors = {
-  SNAPPY: (value, length) => decompressSnappy(value, length),
-  GZIP: (value, length) =>
-    gunzipSync(value, { maxOutputLength: Math.max(1, length) }),
-  BROTLI: (value, length) =>
-    brotliDecompressSync(value, { maxOutputLength: Math.max(1, length) }),
-  ZSTD: (value, length) => {
-    if (typeof zstdDecompressSync !== 'function') {
-      throw new IcebergError(
-        'UNSUPPORTED_FEATURE',
-        'Zstandard Parquet requires Node.js 22.15 or later',
-      );
-    }
-    return zstdDecompressSync(value, { maxOutputLength: Math.max(1, length) });
-  },
-  LZ4: decodeHadoopLz4,
-  LZO: (value, length) => lzoBlock(
-    Buffer.from(value.buffer, value.byteOffset, value.byteLength), length,
-  ),
-  LZ4_RAW: (value, length) =>
-    lz4Block(
-      Buffer.from(value.buffer, value.byteOffset, value.byteLength),
-      length,
-    ),
-};
-
 
 export function parquetUtf8Value(value: unknown): string {
   return decodeUtf8(binary(value));

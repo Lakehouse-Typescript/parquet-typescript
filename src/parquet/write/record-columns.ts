@@ -8,8 +8,10 @@ import { decimalParts } from '../../metadata/schema.js';
 import { isArray, object } from '../../metadata/values.js';
 import type { Field, IcebergType, Schema } from '../../metadata/types.js';
 import { decimalValue, uuidBytes } from '../../values/conversion.js';
-import { primitiveValue } from '../../values/primitive.js';
-import { primitiveValueForWrite } from '../../values/primitive.js';
+import {
+  primitiveValue,
+  primitiveValueForWrite,
+} from '../../values/primitive.js';
 import { variantForWrite } from '../../variant/decode.js';
 
 interface RecordShape {

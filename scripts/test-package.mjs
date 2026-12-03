@@ -34,7 +34,10 @@ if (rows.length !== 1 || rows[0].id !== 9007199254740993n ||
 
 async function checkBrowser(installed) {
   const { chromium } = await import('playwright-core');
-  const portableExercise = exercise.replace("'parquet-typescript'", "'/parquet.js'");
+  const portableExercise = exercise.replace(
+    "'parquet-typescript'",
+    "'/parquet.js'",
+  );
   const routes = new Map([
     ['/', ['text/html', '<script type="module" src="/page.js"></script>']],
     ['/page.js', ['text/javascript', portableExercise + `
@@ -44,7 +47,9 @@ async function checkBrowser(installed) {
         worker.terminate();
       };
     `]],
-    ['/worker.js', ['text/javascript', portableExercise + 'postMessage("ok");']],
+    ['/worker.js', [
+      'text/javascript', portableExercise + 'postMessage("ok");',
+    ]],
     ['/parquet.js', [
       'text/javascript', await readFile(join(installed, 'dist/browser.js')),
     ]],
@@ -70,7 +75,9 @@ async function checkBrowser(installed) {
       page.on('pageerror', (error) => failures.push(error));
       await page.goto('http://127.0.0.1:' + server.address().port);
       await page.waitForFunction(
-        () => globalThis.packageSmokeTest === 'ok', undefined, { timeout: 10000 },
+        () => globalThis.packageSmokeTest === 'ok',
+        undefined,
+        { timeout: 10000 },
       ).catch((error) => {
         throw failures.length ? new AggregateError(failures) : error;
       });
