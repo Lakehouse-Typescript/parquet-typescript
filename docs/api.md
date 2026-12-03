@@ -1,6 +1,7 @@
 # Parquet API
 
-Import the reader and writer from `parquet-typescript`. The examples use
+Import the reader and writer from `parquet-typescript`. This guide shows how
+to read and write local files and how to read browser files. The examples use
 unencrypted files. Use Node.js 22.15 or later for the local file example.
 
 ## Read and write a local file
@@ -34,10 +35,10 @@ console.log(rows); // [{ message: 'ready' }]
 
 ## Read rows one at a time
 
-Use `streamParquet` when you want to process each row as it arrives. It takes
-a `RangeFile`, which tells the reader the file size and how to read a part of
-the file. The `read` function receives a starting byte offset and a length.
-Return exactly that many bytes, or throw an error.
+Use `streamParquet` to process rows as they arrive instead of storing every
+row in an array. It takes a `RangeFile`: an object with the file size and a
+function that reads a requested byte range. The function receives a starting
+byte offset and a length. Return exactly that many bytes, or throw an error.
 
 For example, use a browser `File` or `Blob` as a source.
 

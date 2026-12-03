@@ -1,7 +1,8 @@
 # parquet-typescript
 
-Read and write Parquet files in TypeScript or JavaScript. A Parquet file stores
-data in columns. You can read the columns you need and read rows one at a time.
+Read and write Parquet files in TypeScript or JavaScript. Parquet stores data
+by column, so your app can read only the columns it needs. You can also read
+rows one at a time.
 
 - **Node.js 22.15 or later.** Read and write local Parquet files.
 - **Browsers and Workers.** Use the same package import with a bundler.
