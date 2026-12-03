@@ -7,7 +7,7 @@ import { parquetWriteCompression } from '../compression.js';
 import { ParquetEncryptionSizeError } from '../encryption/modules.js';
 import { EncryptedParquetAppender } from '../encryption/write.js';
 import { parquetSchema } from '../schema.js';
-import type { KeyValue } from '../types.js';
+import type { KeyValue, SchemaElement } from '../types.js';
 import { configureParquetBlooms } from './bloom.js';
 import { parallelParquetColumnCount } from './buffered-workers.js';
 import { ByteWriter } from './byte-writer.js';
@@ -29,6 +29,7 @@ import {
 } from './layout.js';
 import type { WrittenParquetMetadata } from './layout.js';
 import { prepareParquetBatch, type VariantLayouts } from './prepare-batch.js';
+import type { ParquetColumnData } from './nested-values.js';
 import { canEncodeWholeFlatGroup } from './row-group-probes.js';
 import { writeSinglePageOffsetIndexes, ParquetDataSizeLimitError, parquetWriteSizes, writeSizedRowGroups } from './size.js';
 
@@ -61,6 +62,71 @@ export function encodeParquetMetadata(
     undefined,
     metadata,
   ).bytes;
+}
+
+export interface ParquetColumnFileInput {
+  schema: SchemaElement[];
+  columns: ParquetColumnData[];
+  properties?: Readonly<Record<string, string>>;
+  metadata?: readonly KeyValue[];
+  createdBy?: string;
+  deleteFile?: boolean;
+  geospatial?: ReadonlySet<number>;
+  shreddedVariants?: ReadonlySet<number>;
+}
+
+export function encodeParquetColumns({
+  schema,
+  columns,
+  properties = {},
+  metadata,
+  createdBy = 'iceberg-typescript',
+  deleteFile = false,
+  geospatial = new Set(),
+  shreddedVariants = new Set(),
+}: ParquetColumnFileInput): {
+  bytes: Uint8Array;
+  metadata: WrittenParquetMetadata;
+} {
+  const rowCount = columns[0]?.data.length ?? 0;
+  if (columns.some(({ data }) => data.length !== rowCount)) {
+    throw new IcebergError(
+      'INVALID_ARGUMENT', 'Parquet columns have different row counts',
+    );
+  }
+  const compression = parquetWriteCompression(properties, deleteFile);
+  const sizes = parquetWriteSizes(properties, deleteFile);
+  const bytes = new ByteWriter();
+  const writer = new ParquetWriter({
+    writer: bytes,
+    schema,
+    ...compression.file,
+    ...(metadata && { kvMetadata: [...metadata] }),
+    createdBy,
+  });
+  writeSizedRowGroups(
+    writer,
+    bytes,
+    columns,
+    rowCount,
+    sizes,
+    properties,
+    {
+      geospatial,
+      shreddedVariants,
+      columnCompression: compression.forColumn,
+      fileLimit: undefined,
+    },
+  );
+  finishParquetFile(writer, columns, properties);
+  return {
+    bytes: new Uint8Array(bytes.takeBuffer()),
+    metadata: {
+      schema: writer.schema,
+      row_groups: writer.rowGroups,
+      num_rows: writer.rowCount,
+    },
+  };
 }
 
 export function encodeParquetForRoll(

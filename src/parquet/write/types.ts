@@ -31,9 +31,14 @@ export interface ColumnEncoder {
 }
 
 export interface ChunkStatistics {
+  max?: ParquetBound;
+  min?: ParquetBound;
   min_value?: ParquetBound;
   max_value?: ParquetBound;
   null_count: bigint;
+  distinct_count?: bigint | undefined;
+  is_max_value_exact?: boolean | undefined;
+  is_min_value_exact?: boolean | undefined;
   nan_count?: bigint;
 }
 

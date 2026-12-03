@@ -369,6 +369,18 @@ function dictionaryFor(metadata: Uint8Array): () => VariantDictionary {
   return () => (dictionary ??= variantDictionary(metadata));
 }
 
+function scalarPaths(layout: Layout, path: readonly string[] = []): string[][] {
+  if (layout.type === ValueType.Object) {
+    return Array.from(layout.fields, ([name, child]) =>
+      scalarPaths(child, [...path, name]),
+    ).flat();
+  }
+  if (layout.type === ValueType.Array || !path.length) {
+    return [];
+  }
+  return [[...path]];
+}
+
 export function planVariantShredding(
   values: readonly (Variant | null)[],
   sampleRows: number,
@@ -388,6 +400,7 @@ export function planVariantShredding(
   }
   return {
     elements: [optionalValue, ...typedElements(layout)],
+    paths: scalarPaths(layout),
     encode(input: readonly (Variant | null)[]) {
       return input.map(
         (row) =>

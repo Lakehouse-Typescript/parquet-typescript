@@ -19,7 +19,9 @@ import {
   PageEncodingStatsField,
   RowGroupField,
   SchemaElementField,
+  SizeStatisticsField,
   StatisticsField,
+  SortingColumnField,
   TimeTypeField,
   TimeUnitField,
   VariantTypeField,
@@ -172,14 +174,19 @@ function statistics(
   element: SchemaElement,
   stats: ChunkStatistics,
 ): Record<string, unknown> {
-  const lower = parquetStatistic(element, stats.min_value, false);
-  const upper = parquetStatistic(element, stats.max_value, true);
+  const legacyLower = stats.min === undefined ? undefined : parquetStatistic(element, stats.min, false);
+  const legacyUpper = stats.max === undefined ? undefined : parquetStatistic(element, stats.max, true);
+  const lower = stats.min_value === undefined ? undefined : parquetStatistic(element, stats.min_value, false);
+  const upper = stats.max_value === undefined ? undefined : parquetStatistic(element, stats.max_value, true);
   return {
+    [StatisticsField.max]: legacyUpper?.bytes,
+    [StatisticsField.min]: legacyLower?.bytes,
     [StatisticsField.nullCount]: stats.null_count,
-    [StatisticsField.maxValue]: upper.bytes,
-    [StatisticsField.minValue]: lower.bytes,
-    [StatisticsField.isMaxValueExact]: upper.truncated ? false : undefined,
-    [StatisticsField.isMinValueExact]: lower.truncated ? false : undefined,
+    [StatisticsField.distinctCount]: stats.distinct_count,
+    [StatisticsField.maxValue]: upper?.bytes,
+    [StatisticsField.minValue]: lower?.bytes,
+    [StatisticsField.isMaxValueExact]: stats.is_max_value_exact === false || upper?.truncated ? false : stats.is_max_value_exact,
+    [StatisticsField.isMinValueExact]: stats.is_min_value_exact === false || lower?.truncated ? false : stats.is_min_value_exact,
     [StatisticsField.nanCount]: stats.nan_count,
   };
 }
@@ -221,7 +228,12 @@ function columnMetadata(
       column.total_uncompressed_size,
     [ColumnMetaDataField.totalCompressedSize]: column.total_compressed_size,
     [ColumnMetaDataField.dataPageOffset]: column.data_page_offset,
+    [ColumnMetaDataField.indexPageOffset]: column.index_page_offset,
     [ColumnMetaDataField.dictionaryPageOffset]: column.dictionary_page_offset,
+    [ColumnMetaDataField.keyValueMetadata]: column.key_value_metadata?.map((item) => ({
+      [KeyValueField.key]: item.key,
+      [KeyValueField.value]: item.value,
+    })),
     [ColumnMetaDataField.statistics]:
       column.statistics && statistics(element, column.statistics),
     [ColumnMetaDataField.encodingStats]: column.encoding_stats?.map(
@@ -233,6 +245,11 @@ function columnMetadata(
     ),
     [ColumnMetaDataField.bloomFilterOffset]: column.bloom_filter_offset,
     [ColumnMetaDataField.bloomFilterLength]: column.bloom_filter_length,
+    [ColumnMetaDataField.sizeStatistics]: column.size_statistics && {
+      [SizeStatisticsField.unencodedByteArrayDataBytes]: column.size_statistics.unencoded_byte_array_data_bytes,
+      [SizeStatisticsField.repetitionLevelHistogram]: column.size_statistics.repetition_level_histogram,
+      [SizeStatisticsField.definitionLevelHistogram]: column.size_statistics.definition_level_histogram,
+    },
     [ColumnMetaDataField.geospatialStatistics]: spatial && {
       [GeospatialStatisticsField.bbox]: spatial.bbox && bounds(spatial.bbox),
       [GeospatialStatisticsField.geospatialTypes]: spatial.geospatial_types,
@@ -308,6 +325,8 @@ export class ParquetWriter {
   readonly codec: CompressionCodec;
   readonly compressors: Compressors;
   private readonly kvMetadata: KeyValue[] | undefined;
+  private readonly createdBy: string;
+  private readonly version: number;
 
   constructor({
     writer,
@@ -315,18 +334,24 @@ export class ParquetWriter {
     codec,
     compressors,
     kvMetadata,
+    createdBy = 'iceberg-typescript',
+    version = 2,
   }: {
     writer: ByteWriter;
     schema: SchemaElement[];
     codec: CompressionCodec;
     compressors?: Compressors;
     kvMetadata?: KeyValue[];
+    createdBy?: string;
+    version?: number;
   }) {
     this.writer = writer;
     this.schema = schema;
     this.codec = codec;
     this.compressors = { SNAPPY: compressSnappyPage, ...compressors };
     this.kvMetadata = kvMetadata;
+    this.createdBy = createdBy;
+    this.version = version;
     writer.appendUint32(parquetMagicLE);
   }
 
@@ -410,7 +435,7 @@ export class ParquetWriter {
     writeCompactStruct(
       writer,
       {
-        [FileMetaDataField.version]: 2,
+        [FileMetaDataField.version]: this.version,
         [FileMetaDataField.schema]: this.schema.map(schemaElement),
         [FileMetaDataField.numRows]: this.rowCount,
         [FileMetaDataField.rowGroups]: this.rowGroups.map((group) => ({
@@ -425,6 +450,7 @@ export class ParquetWriter {
             }
             return {
               [ColumnChunkField.fileOffset]: chunk.file_offset,
+              [ColumnChunkField.filePath]: chunk.file_path,
               [ColumnChunkField.metaData]: columnMetadata(
                 chunk.meta_data,
                 element,
@@ -433,17 +459,26 @@ export class ParquetWriter {
               [ColumnChunkField.offsetIndexLength]: chunk.offset_index_length,
               [ColumnChunkField.columnIndexOffset]: chunk.column_index_offset,
               [ColumnChunkField.columnIndexLength]: chunk.column_index_length,
+              [ColumnChunkField.cryptoMetadata]: chunk.crypto_metadata,
+              [ColumnChunkField.encryptedColumnMetadata]: chunk.encrypted_column_metadata,
             };
           }),
           [RowGroupField.totalByteSize]: group.total_byte_size,
           [RowGroupField.numRows]: group.num_rows,
+          [RowGroupField.sortingColumns]: group.sorting_columns?.map((column) => ({
+            [SortingColumnField.columnIdx]: column.column_idx,
+            [SortingColumnField.descending]: column.descending,
+            [SortingColumnField.nullsFirst]: column.nulls_first,
+          })),
+          [RowGroupField.fileOffset]: group.file_offset,
           [RowGroupField.totalCompressedSize]: group.total_compressed_size,
+          [RowGroupField.ordinal]: group.ordinal,
         })),
         [FileMetaDataField.keyValueMetadata]: this.kvMetadata?.map((item) => ({
           [KeyValueField.key]: item.key,
           [KeyValueField.value]: item.value,
         })),
-        [FileMetaDataField.createdBy]: 'iceberg-typescript',
+        [FileMetaDataField.createdBy]: this.createdBy,
         [FileMetaDataField.columnOrders]: this.schema
           .filter((element) => element.type)
           .map(() => ({ [ColumnOrderField.typeOrder]: {} })),
