@@ -13,6 +13,7 @@ import type {
   SchemaElement,
 } from '../types.js';
 import { parquetDecimalReader } from './decimal-reader.js';
+import { decompressSnappy } from '../../compression/snappy.js';
 export { parquetCompressors } from './compressors.js';
 import {
   binary,
