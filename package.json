@@ -1,14 +1,28 @@
 {
   "name": "parquet-typescript",
   "version": "0.2.0",
-  "description": "TypeScript library for reading and writing Parquet files",
+  "description": "Read and write Apache Parquet files in TypeScript and JavaScript.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/parquet-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/parquet-typescript#readme",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/parquet-typescript/issues"
+  },
   "keywords": [
-    "apache-parquet",
     "parquet",
-    "parquet-format",
-    "columnar-storage",
+    "apache-parquet",
+    "parquet-reader",
+    "parquet-writer",
+    "columnar",
+    "serialization",
+    "analytics",
     "data-engineering",
-    "typescript"
+    "typescript",
+    "javascript",
+    "browser",
+    "nodejs"
   ],
   "type": "module",
   "license": "Apache-2.0",
@@ -44,6 +58,7 @@
     "lint:names": "node scripts/check-names.mjs",
     "build": "tsc -p tsconfig.json && node scripts/build-browser.mjs",
     "test": "npm run build && node --test \"test/**/*.test.mjs\"",
+    "docs:api": "node scripts/build-api-docs.mjs",
     "prepack": "npm run build",
     "prebuild": "node scripts/clean.mjs",
     "test:package": "node scripts/test-package.mjs"
@@ -61,6 +76,12 @@
     "oxlint": "1.95.0",
     "pako": "3.0.3",
     "playwright-core": "1.65.1",
+    "typedoc": "0.28.20",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "typedoc": {
+      "minimatch": "11.0.10"
+    }
   }
 }

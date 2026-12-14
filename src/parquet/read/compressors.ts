@@ -1,6 +1,6 @@
 import { IcebergError } from '../../errors.js';
 import { decodeHadoopLz4, lz4Block } from '../../compression/lz4.js';
-import { lzoBlock } from '../../compression/lzo.js';
+import { decodeParquetLzo } from '../../compression/lzo.js';
 import { decompressSnappy } from '../../compression/snappy.js';
 import {
   brotliDecompressSync,
@@ -25,9 +25,7 @@ export const parquetCompressors: Compressors = {
     return zstdDecompressSync(value, { maxOutputLength: Math.max(1, length) });
   },
   LZ4: decodeHadoopLz4,
-  LZO: (value, length) => lzoBlock(
-    Buffer.from(value.buffer, value.byteOffset, value.byteLength), length,
-  ),
+  LZO: decodeParquetLzo,
   LZ4_RAW: (value, length) =>
     lz4Block(
       Buffer.from(value.buffer, value.byteOffset, value.byteLength),
