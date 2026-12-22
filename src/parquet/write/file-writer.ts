@@ -245,7 +245,7 @@ export class ParquetWriter {
     codec,
     compressors,
     kvMetadata,
-    createdBy = 'iceberg-typescript',
+    createdBy = 'parquet-typescript',
     version = 2,
   }: {
     writer: ByteWriter;

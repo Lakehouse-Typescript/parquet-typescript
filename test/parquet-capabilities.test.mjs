@@ -51,6 +51,31 @@ test('writes ALP floats and doubles in both page versions', async () => {
   );
 });
 
+test('uses integer delta encoding in DataPageV1', async () => {
+  const schema = [
+    { name: 'id', type: 'int', required: true },
+    { name: 'sequence', type: 'long', required: true },
+    { name: 'nullableId', type: 'int' },
+  ];
+  const rows = Array.from({ length: 100_000 }, (_, id) => ({
+    id,
+    sequence: BigInt(id) * 10n,
+    nullableId: id % 17 === 0 ? null : id,
+  }));
+  const file = writeParquet(schema, rows, {
+    compression: 'uncompressed',
+    pageVersion: 'v1',
+  });
+  const { metadata } = footerOf(file);
+  for (const { meta_data: column } of metadata.row_groups[0].columns) {
+    assert.ok(column.encoding_stats.some(({
+      page_type: pageType,
+      encoding,
+    }) => pageType === 'DATA_PAGE' && encoding === 'DELTA_BINARY_PACKED'));
+  }
+  assert.deepEqual(await readParquet(file), rows);
+});
+
 test('reads multiple row groups in order with explicit budgets', async () => {
   const rows = Array.from({ length: 300 }, (_, id) => ({ id, label: 'row' }));
   const file = writeParquet(
@@ -195,7 +220,10 @@ test('decodes empty, raw, and Hadoop framed Parquet LZO blocks', () => {
   assert.deepEqual(decodeParquetLzo(word(0), 0), Buffer.alloc(0));
   assert.deepEqual(decodeParquetLzo(raw, expected.length), expected);
 
-  const framed = Buffer.concat([framedBlock([raw, raw], expected.length * 2), word(0)]);
+  const framed = Buffer.concat([
+    framedBlock([raw, raw], expected.length * 2),
+    word(0),
+  ]);
   assert.deepEqual(
     decodeParquetLzo(framed, expected.length * 2),
     Buffer.concat([expected, expected]),

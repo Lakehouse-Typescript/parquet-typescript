@@ -28,12 +28,10 @@ function columnOptimizations(
   type: ParquetType,
   column: ColumnEncoder,
   levels: number,
-  pageType: DataPageType,
   byteStreamSplit: boolean,
 ) {
   const { element } = column;
   const orderedDeltaAllowed =
-    pageType === 'DATA_PAGE_V2' &&
     !column.encoding &&
     !byteStreamSplit &&
     levels === 0;
@@ -125,7 +123,7 @@ export function prepareColumnEncoding(
   const input = parquetPhysicalValues(element, values);
   const utf8 = element.converted_type === 'UTF8';
   const optimizations = columnOptimizations(
-    input, type, column, maxDefinitionLevel, pageType, byteStreamSplit,
+    input, type, column, maxDefinitionLevel, byteStreamSplit,
   );
   const allPresent = allDictionaryValuesPresent(page, type, column);
   const { physicalDictionary, indexes, dictionarySize } = prepareDictionary(
@@ -151,7 +149,8 @@ export function prepareColumnEncoding(
   const encoded =
     indexes ?? (utf8 && !preparedUtf8 ? utf8Values(input) : input);
   const adaptiveDelta =
-    pageType === 'DATA_PAGE_V2' && encoding === 'PLAIN' && !column.encoding;
+    encoding === 'PLAIN' && !column.encoding &&
+    (pageType === 'DATA_PAGE_V2' || type === 'INT32');
   return {
     ...optimizations, input, physicalDictionary, indexes, encoding,
     constant: physicalDictionary ? optimizations.constant : undefined,

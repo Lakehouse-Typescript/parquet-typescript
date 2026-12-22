@@ -65,7 +65,7 @@ export function encodeParquetColumns({
   columns,
   properties = {},
   metadata,
-  createdBy = 'iceberg-typescript',
+  createdBy = 'parquet-typescript',
   deleteFile = false,
   geospatial = new Set(),
   shreddedVariants = new Set(),
