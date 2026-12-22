@@ -33,6 +33,26 @@ const rows = await readParquet(await readFile('events.parquet'), {
 console.log(rows); // [{ message: 'ready' }]
 ```
 
+## Write a file in batches
+
+`writeParquetStream` accepts an iterable or async iterable of rows and yields
+chunks of one Parquet file. Write the chunks in order to a destination.
+
+```ts
+import { createWriteStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { writeParquetStream } from 'parquet-typescript';
+
+await pipeline(
+  Readable.from(writeParquetStream(schema, rows, { batchRows: 8192 })),
+  createWriteStream('events.parquet'),
+);
+```
+
+The writer retains the current batch and file metadata. Pass an `AbortSignal`
+as `signal` to stop writing. Package errors are available as `ParquetError`.
+
 ## Read rows one at a time
 
 Use `streamParquet` to process rows as they arrive instead of storing every

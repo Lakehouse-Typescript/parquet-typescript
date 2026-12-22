@@ -38,7 +38,7 @@ function isKnownErrorCode(value: unknown): value is IcebergErrorCode {
   return typeof value === 'string' && Object.hasOwn(codes, value);
 }
 
-export class IcebergError<
+export class ParquetError<
   Code extends IcebergErrorCode = IcebergErrorCode,
 > extends Error {
   constructor(
@@ -47,12 +47,14 @@ export class IcebergError<
     options?: ErrorOptions,
   ) {
     super(message, options);
-    this.name = 'IcebergError';
+    this.name = 'ParquetError';
   }
 }
 
+export { ParquetError as IcebergError };
+
 export function invalidMetadata(message: string): never {
-  throw new IcebergError('INVALID_METADATA', message);
+  throw new ParquetError('INVALID_METADATA', message);
 }
 
 /** Reads the code on the outer error, including errors from another bundle. */
@@ -101,7 +103,7 @@ export function missingDependency(
     if (missing !== dependency && !missing?.startsWith(dependency + '/')) {
       return error;
     }
-    return new IcebergError(
+    return new ParquetError(
       'UNSUPPORTED_FEATURE',
       `Install ${dependency} to use this feature (npm install ${dependency})`,
       { cause: error },

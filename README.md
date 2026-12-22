@@ -1,11 +1,23 @@
 # parquet-typescript
 
-[![npm version](https://img.shields.io/npm/v/parquet-typescript)](https://www.npmjs.com/package/parquet-typescript)
-[![weekly downloads](https://img.shields.io/npm/dw/parquet-typescript)](https://www.npmjs.com/package/parquet-typescript)
-[![license](https://img.shields.io/npm/l/parquet-typescript)](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/LICENSE)
-[![TypeScript types](https://img.shields.io/npm/types/parquet-typescript)](https://www.npmjs.com/package/parquet-typescript)
+[![npm version][npm-version]][npm-package]
+[![weekly downloads][npm-downloads]][npm-package]
+[![license][npm-license]][license-file]
+[![TypeScript types][npm-types]][npm-package]
 
-Read and write Apache Parquet files from TypeScript and JavaScript apps. Select the columns your app needs or stream rows one at a time.
+[npm-version]: https://img.shields.io/npm/v/parquet-typescript
+[npm-downloads]: https://img.shields.io/npm/dw/parquet-typescript
+[npm-license]: https://img.shields.io/npm/l/parquet-typescript
+[npm-types]: https://img.shields.io/npm/types/parquet-typescript
+[npm-package]: https://www.npmjs.com/package/parquet-typescript
+[license-file]: LICENSE
+
+Read and write Apache Parquet files from TypeScript and JavaScript apps.
+Select the columns your app needs or stream rows one at a time.
+
+[Quick start](#quickstart) · [Guides](#documentation)
+· [Development](#development) · [License](#license)
+
 
 - **Node.js 22.15 or later.** Read and write local Parquet files.
 - **Browsers and Workers.** Use the same package import with a bundler.
@@ -42,30 +54,45 @@ console.log(rows.map((row) => row.message).join('\n'));
 
 Run `node example.mjs`. You should see `started` and `finished` on separate
 lines. To save the bytes to disk, follow the
-[file example](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/docs/api.md#read-and-write-a-local-file).
+[file example](docs/api.md#read-and-write-a-local-file).
 
 ## Documentation
 
-- Generate the public API reference with `npm run docs:api`; CI uploads the HTML
-  as the `api-reference` artifact.
+- Generate the public API reference with `npm run docs:api`. CI uploads the
+  HTML as the `api-reference` artifact.
 - Read a local file or read rows one at a time.
-  [Read and write files](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/docs/api.md)
+  [Read and write files](docs/api.md)
 - Set read limits, pick compression, or use ALP for numbers.
-  [Reader and writer options](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/docs/api.md#read-options)
+  [Reader and writer options](docs/api.md#read-options)
 - Run checks, verify a package archive, or port a change.
-  [Development guide](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/docs/development.md)
+  [Development guide](docs/development.md)
 
 ## Lakehouse TypeScript ecosystem
 
 Open-source data infrastructure libraries for TypeScript and JavaScript.
 
-- [iceberg-typescript](https://www.npmjs.com/package/iceberg-typescript) — Apache Iceberg tables.
-- [delta-typescript](https://www.npmjs.com/package/delta-typescript) — Delta Lake tables.
+- [iceberg-typescript](https://www.npmjs.com/package/iceberg-typescript)
+  — Apache Iceberg tables.
+- [delta-typescript](https://www.npmjs.com/package/delta-typescript)
+  — Delta Lake tables.
 - [iceberg-sql](https://www.npmjs.com/package/iceberg-sql) — Embedded SQL.
-- [iceberg-catalog](https://www.npmjs.com/package/iceberg-catalog) — REST catalog and SQL server.
-- [parquet-typescript](https://www.npmjs.com/package/parquet-typescript) — Parquet files.
-- [avro-type](https://www.npmjs.com/package/avro-type) — Avro files and serialization.
+- [iceberg-catalog](https://www.npmjs.com/package/iceberg-catalog)
+  — REST catalog and SQL server.
+- [parquet-typescript](https://www.npmjs.com/package/parquet-typescript)
+  — Parquet files.
+- [avro-type](https://www.npmjs.com/package/avro-type)
+  — Avro files and serialization.
+
+## Development
+
+Build and check the package from a local checkout.
+
+```sh
+npm install
+npm run build
+npm test
+```
 
 ## License
 
-[License](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/LICENSE) · [Third-party notices](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/THIRD_PARTY_NOTICES)
+[License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES)

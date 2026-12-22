@@ -4,7 +4,7 @@ import {
   decodeParquetFileRows,
 } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
-import { encodeParquet } from './parquet/write/index.js';
+import { encodeParquet, ParquetBatchEncoder } from './parquet/write/index.js';
 import { emptySchema, readSchema, writeSchema } from './public-schema.js';
 import type { ParquetSchema } from './schema-types.js';
 import type { RangeFile } from './io/range-file.js';
@@ -22,6 +22,8 @@ export type {
   ParquetType,
 } from './schema-types.js';
 export type { RangeFile } from './io/range-file.js';
+export { ParquetError, IcebergError, getIcebergErrorCode } from './errors.js';
+export type { IcebergErrorCode as ParquetErrorCode } from './errors.js';
 
 export type ParquetReadLimits = ParquetReadLimitOptions &
   ParquetReadAheadLimitOptions & RangeReadLimitOptions;
@@ -104,11 +106,7 @@ export function streamParquet(
   return decodeParquetFile(file, emptySchema, readOptions(options));
 }
 
-export function writeParquet(
-  schema: ParquetSchema,
-  rows: readonly Record<string, unknown>[],
-  options: ParquetWriteOptions = {},
-): Uint8Array {
+function writeProperties(options: ParquetWriteOptions): Record<string, string> {
   const properties: Record<string, string> = {};
   if (options.compression !== undefined) {
     properties['write.parquet.compression-codec'] = options.compression;
@@ -134,5 +132,69 @@ export function writeParquet(
   )) {
     properties[parquetEncodingPrefix + column] = encoding;
   }
-  return encodeParquet(writeSchema(schema), [...rows], properties);
+  return properties;
+}
+
+export function writeParquet(
+  schema: ParquetSchema,
+  rows: readonly Record<string, unknown>[],
+  options: ParquetWriteOptions = {},
+): Uint8Array {
+  return encodeParquet(
+    writeSchema(schema), [...rows], writeProperties(options),
+  );
+}
+
+export interface ParquetStreamWriteOptions extends ParquetWriteOptions {
+  batchRows?: number;
+  signal?: AbortSignal;
+}
+
+/** Writes a Parquet file in chunks, retaining the batch and footer metadata. */
+export async function* writeParquetStream(
+  schema: ParquetSchema,
+  rows: AsyncIterable<Record<string, unknown>> |
+    Iterable<Record<string, unknown>>,
+  options: ParquetStreamWriteOptions = {},
+): AsyncGenerator<Uint8Array> {
+  const batchRows = options.batchRows ?? 8192;
+  if (!Number.isSafeInteger(batchRows) || batchRows < 1) {
+    throw new IcebergError(
+      'INVALID_ARGUMENT', 'batchRows must be a positive safe integer',
+    );
+  }
+  options.signal?.throwIfAborted();
+  const internalSchema = writeSchema(schema);
+  const properties = writeProperties(options);
+  const encoder = new ParquetBatchEncoder(internalSchema, properties);
+  let batch: Record<string, unknown>[] = [];
+  let written = false;
+  const append = () => {
+    const result = encoder.append(batch);
+    if (!result) {
+      throw new IcebergError(
+        'INVALID_OPERATION', 'Unable to encode Parquet batch',
+      );
+    }
+    batch = [];
+    return result.bytes;
+  };
+  for await (const row of rows) {
+    options.signal?.throwIfAborted();
+    batch.push(row);
+    if (batch.length >= batchRows) {
+      yield append();
+      written = true;
+    }
+  }
+  options.signal?.throwIfAborted();
+  if (batch.length) {
+    yield append();
+    written = true;
+  }
+  if (!written) {
+    yield encodeParquet(internalSchema, [], properties);
+    return;
+  }
+  yield encoder.finish().bytes;
 }
