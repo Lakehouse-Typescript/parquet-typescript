@@ -22,7 +22,10 @@ const { exports } = JSON.parse(await readFile(
 const entryPoints = Object.entries(exports)
   .filter(([name]) => name !== './internal')
   .map(([, { types }]) =>
-    join(root, types.replace(/^\.\/dist\//u, 'src/').replace(/\.d\.ts$/u, '.ts')),
+    join(
+      root,
+      types.replace(/^\.\/dist\//u, 'src/').replace(/\.d\.ts$/u, '.ts'),
+    ),
   );
 
 const app = await Application.bootstrapWithPlugins({

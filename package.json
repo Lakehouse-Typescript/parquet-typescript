@@ -1,12 +1,12 @@
 {
   "name": "parquet-typescript",
   "version": "0.2.0",
-  "description": "Read and write Apache Parquet files in TypeScript and JavaScript.",
+  "description": "Read and write Apache Parquet in TypeScript and JavaScript.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/parquet-typescript.git"
   },
-  "homepage": "https://github.com/Lakehouse-Typescript/parquet-typescript#readme",
+  "homepage": "https://github.com/Lakehouse-Typescript/parquet-typescript",
   "bugs": {
     "url": "https://github.com/Lakehouse-Typescript/parquet-typescript/issues"
   },
@@ -33,6 +33,10 @@
     "#package-metadata": "./package.json"
   },
   "exports": {
+    "./errors": {
+      "types": "./dist/error-catalog.d.ts",
+      "default": "./dist/error-catalog.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "workerd": "./dist/browser.js",
@@ -52,7 +56,9 @@
     "docs"
   ],
   "scripts": {
-    "lint": "npm run lint:code && npm run lint:lines && npm run lint:names",
+    "lint": "npm run lint:code && npm run lint:lines && npm run lint:checks",
+    "lint:checks": "npm run lint:names && npm run lint:errors",
+    "lint:errors": "node scripts/check-error-contracts.mjs",
     "lint:code": "oxlint . --disable-nested-config",
     "lint:lines": "node scripts/check-line-length.mjs",
     "lint:names": "node scripts/check-names.mjs",
@@ -69,6 +75,7 @@
     "geographiclib-geodesic": "2.2.0"
   },
   "devDependencies": {
+    "@babel/parser": ">=7.29.21",
     "@types/node": "22.20.5",
     "brotli": "2.1.0",
     "buffer": "6.0.3",
