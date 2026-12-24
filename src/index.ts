@@ -62,6 +62,12 @@ export interface ParquetWriteOptions {
 }
 
 function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
+  const supported = new Set(['columns', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency']);
+  for (const key of Object.keys(options)) {
+    if (!supported.has(key)) {
+      throw new IcebergError('INVALID_ARGUMENT', `Unsupported Parquet read option: ${key}`);
+    }
+  }
   const { columns, limit, signal, readLimits, rowGroupConcurrency } = options;
   if (columns && new Set(columns).size !== columns.length) {
     throw new IcebergError('INVALID_ARGUMENT', 'Repeated column in projection');
