@@ -1,6 +1,6 @@
 {
   "name": "parquet-typescript",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Read, write, and stream Apache Parquet files in TypeScript and JavaScript.",
   "repository": {
     "type": "git",
