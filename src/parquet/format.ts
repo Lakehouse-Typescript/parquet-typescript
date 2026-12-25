@@ -5,9 +5,10 @@ import { cipherOverhead } from '../encryption/framing.js';
 export const littleEndian = endianness() === 'LE';
 export const parquetMagic = 'PAR1';
 export const encryptedParquetMagic = 'PARE';
-export const plainMagic = Buffer.from(parquetMagic);
-export const encryptedMagic = Buffer.from(encryptedParquetMagic);
-export const parquetMagicLE = plainMagic.readUInt32LE(0);
+const magicBytes = Buffer.from(parquetMagic);
+export const plainMagic: Uint8Array = magicBytes;
+export const encryptedMagic: Uint8Array = Buffer.from(encryptedParquetMagic);
+export const parquetMagicLE = magicBytes.readUInt32LE(0);
 
 export function hasPlainParquetMagic(bytes: Uint8Array): boolean {
   return plainMagic.every((byte, index) => bytes[index] === byte);

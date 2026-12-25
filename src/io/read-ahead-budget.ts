@@ -7,7 +7,7 @@ export const readAheadDemand = Symbol('scan read-ahead demand');
 export class ReadAheadDemand {
   private requested = false;
   private readonly ready = Promise.withResolvers<void>();
-  prefetchedParquet: Buffer | undefined;
+  prefetchedParquet: Uint8Array | undefined;
 
   constructor(
     private readonly signal: AbortSignal,

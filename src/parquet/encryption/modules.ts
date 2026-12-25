@@ -117,14 +117,14 @@ export function reader(bytes: Uint8Array) {
   };
 }
 
-export function trailer(length: number, magic: Buffer): Buffer {
+export function trailer(length: number, magic: Uint8Array): Buffer {
   const tail = Buffer.allocUnsafe(8);
   tail.writeUInt32LE(length, 0);
-  magic.copy(tail, 4);
+  tail.set(magic, 4);
   return tail;
 }
 
-export function footerStart(tail: Buffer, size: number, magic: Buffer): number {
+export function footerStart(tail: Buffer, size: number, magic: Uint8Array): number {
   if (tail.length !== 8 || !tail.subarray(4).equals(magic)) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet footer magic');
   }
