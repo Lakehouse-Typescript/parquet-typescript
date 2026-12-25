@@ -152,6 +152,9 @@ Writer compression choices are `uncompressed`, `snappy`, `gzip`, `zstd`,
 `brotli`, `lz4`, and `lz4_raw`. Use Node.js for Brotli writes. Prefer
 `lz4_raw` for new files. The legacy `lz4` codec is available for older tools.
 
+For faster Brotli writes, use `{ compression: 'brotli', compressionLevel: 4 }`.
+The default Brotli level favors smaller files.
+
 For floating-point numbers, you can choose `alp` if the tools that read your
 files support it. Use dots in a column path for nested fields.
 
