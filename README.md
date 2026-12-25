@@ -61,6 +61,12 @@ lines. To save the bytes to disk, follow the
 
 ## Inspect a file before reading rows
 
+Use `readParquetLayout(file, options)` for physical schema inspection. The
+result exposes `tree.children` in file order and `metadata.row_groups` for scan
+planning. With a range reader it requests only the header, trailer and footer.
+It uses the same byte limits and abort signal as `readParquetMetadata`.
+
+
 `import { readParquetMetadata } from 'parquet-typescript'` and call
 `await readParquetMetadata(file, { readLimits: { parquetFooterBytes: 1048576 } })`
 with bytes or a range reader. The result reports `rowCount` as a bigint,

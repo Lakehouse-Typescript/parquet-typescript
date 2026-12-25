@@ -7,6 +7,7 @@ import type { ParquetFileReadOptions } from './parquet/read/decode.js';
 import { encodeParquet, ParquetBatchEncoder } from './parquet/write/index.js';
 import { emptySchema, readSchema, writeSchema } from './public-schema.js';
 import type { ParquetSchema } from './schema-types.js';
+import type { FileMetaData, SchemaTree } from './parquet/types.js';
 import type { RangeFile } from './io/range-file.js';
 import type {
   ParquetReadAheadLimitOptions,
@@ -116,11 +117,11 @@ export interface ParquetMetadataOptions {
   readonly readLimits?: Pick<ParquetReadLimits, 'parquetFooterBytes' | 'inFlightReadBytes'>;
 }
 
-/** Read the file summary without decoding data pages. */
-export async function readParquetMetadata(
+async function readFileMetadata(
   input: Uint8Array | RangeFile,
-  options: ParquetMetadataOptions = {},
-): Promise<ParquetMetadata> {
+  options: ParquetMetadataOptions,
+  footerWindow?: number,
+): Promise<FileMetaData> {
   const { signal, readLimits } = options;
   signal?.throwIfAborted();
   const { readParquetFooter } = await import('./parquet/read/footer.js');
@@ -129,9 +130,34 @@ export async function readParquetMetadata(
   const ranges = withRangeReadBudget(asRangeFile(input), readLimits?.inFlightReadBytes);
   const { metadata } = await readParquetFooter(
     withRangeReadSignal(bufferRangeFile(ranges), signal),
-    undefined, undefined, true, false, readLimits?.parquetFooterBytes,
+    undefined, footerWindow, true, false, readLimits?.parquetFooterBytes,
   );
   signal?.throwIfAborted();
+  return metadata;
+}
+
+/** Physical file metadata and its schema tree, without data pages or column statistics. */
+export interface ParquetFileLayout {
+  readonly metadata: FileMetaData;
+  readonly tree: SchemaTree;
+}
+
+/** Read the header, length trailer and footer for schema inspection and scan planning. */
+export async function readParquetLayout(
+  input: Uint8Array | RangeFile,
+  options: ParquetMetadataOptions = {},
+): Promise<ParquetFileLayout> {
+  const metadata = await readFileMetadata(input, options, 8);
+  const { parquetSchema } = await import('./parquet/schema.js');
+  return { metadata, tree: parquetSchema(metadata) };
+}
+
+/** Read the file summary without decoding data pages. */
+export async function readParquetMetadata(
+  input: Uint8Array | RangeFile,
+  options: ParquetMetadataOptions = {},
+): Promise<ParquetMetadata> {
+  const metadata = await readFileMetadata(input, options);
   return {
     rowCount: metadata.num_rows,
     footerBytes: metadata.metadata_length,
