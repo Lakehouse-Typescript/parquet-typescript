@@ -34,13 +34,12 @@ allows code from the local test server.
 ## Build and check a release archive
 
 ```sh
-npm pack
-npm run test:package -- ./parquet-typescript-0.1.0.tgz
+archive=$(npm pack --silent)
+npm run test:package -- "./$archive"
 ```
 
-Use the file name printed by `npm pack` if it differs from the example. A
-release tag must match the version in `package.json`. For example, version
-`0.1.0` uses tag `v0.1.0`. CI saves the checked archive and its
+Use the version in `package.json` with a `v` prefix for the release tag.
+CI saves the checked archive and its
 SHA-256 checksum in the `parquet-typescript-candidate` artifact on tag runs.
 
 ## Where to find the code
