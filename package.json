@@ -1,7 +1,7 @@
 {
   "name": "parquet-typescript",
   "version": "0.2.0",
-  "description": "Read and write Apache Parquet in TypeScript and JavaScript.",
+  "description": "Read, write, and stream Apache Parquet files in TypeScript and JavaScript.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/parquet-typescript.git"

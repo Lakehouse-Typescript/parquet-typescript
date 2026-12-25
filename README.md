@@ -5,6 +5,8 @@
 [![license][npm-license]][license-file]
 [![TypeScript types][npm-types]][npm-package]
 
+Node.js 22.15+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
+
 [npm-version]: https://img.shields.io/npm/v/parquet-typescript
 [npm-downloads]: https://img.shields.io/npm/dw/parquet-typescript
 [npm-license]: https://img.shields.io/npm/l/parquet-typescript
@@ -38,6 +40,7 @@ memory, then reads only the `message` column.
 ```js
 import { readParquet, writeParquet } from 'parquet-typescript';
 
+/** @type {import('parquet-typescript').ParquetSchema} */
 const schema = [
   { name: 'id', type: 'long', required: true },
   { name: 'message', type: 'string' },
@@ -96,3 +99,6 @@ npm test
 ## License
 
 [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES)
+
+[lh-pkg]: https://www.npmjs.com/package/parquet-typescript
+[lh-hub]: https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs
