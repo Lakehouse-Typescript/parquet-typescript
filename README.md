@@ -17,7 +17,7 @@ Node.js 22.15+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
 Read and write Apache Parquet files from TypeScript and JavaScript apps.
 Select the columns your app needs or stream rows one at a time.
 
-[Quick start](#quickstart) · [Guides](#documentation)
+[Quick start](#quickstart) · [Features](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md) · [Guides](#documentation)
 · [Development](#development) · [License](#license)
 
 
