@@ -59,6 +59,15 @@ Run `node example.mjs`. You should see `started` and `finished` on separate
 lines. To save the bytes to disk, follow the
 [file example](docs/api.md#read-and-write-a-local-file).
 
+## Inspect a file before reading rows
+
+`import { readParquetMetadata } from 'parquet-typescript'` and call
+`await readParquetMetadata(file, { readLimits: { parquetFooterBytes: 1048576 } })`
+with bytes or a range reader. The result reports `rowCount` as a bigint,
+`footerBytes` as a number and each row group's row count and uncompressed
+size. The footer budget applies to the serialized metadata. Use `limit` on
+`readParquet` or `streamParquet` to bound the rows decoded afterward.
+
 ## Documentation
 
 - Generate the public API reference with `npm run docs:api`. CI uploads the

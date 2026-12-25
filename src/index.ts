@@ -92,17 +92,62 @@ function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
   };
 }
 
-export function readParquet(
-  input: Uint8Array | RangeFile,
-  options: ParquetReadOptions = {},
-): Promise<Record<string, unknown>[]> {
-  const file = input instanceof Uint8Array ? {
+function asRangeFile(input: Uint8Array | RangeFile): RangeFile {
+  return input instanceof Uint8Array ? {
     size: input.byteLength,
     async read(offset: number, length: number) {
       return input.subarray(offset, offset + length);
     },
   } : input;
-  return decodeParquetFileRows(file, emptySchema, readOptions(options));
+}
+
+export interface ParquetMetadata {
+  readonly rowCount: bigint;
+  readonly footerBytes: number;
+  readonly createdBy?: string;
+  readonly rowGroups: readonly {
+    readonly rowCount: bigint;
+    readonly uncompressedBytes: bigint;
+  }[];
+}
+
+export interface ParquetMetadataOptions {
+  readonly signal?: AbortSignal;
+  readonly readLimits?: Pick<ParquetReadLimits, 'parquetFooterBytes' | 'inFlightReadBytes'>;
+}
+
+/** Read the file summary without decoding data pages. */
+export async function readParquetMetadata(
+  input: Uint8Array | RangeFile,
+  options: ParquetMetadataOptions = {},
+): Promise<ParquetMetadata> {
+  const { signal, readLimits } = options;
+  signal?.throwIfAborted();
+  const { readParquetFooter } = await import('./parquet/read/footer.js');
+  const { bufferRangeFile, withRangeReadSignal } = await import('./io/file-io.js');
+  const { withRangeReadBudget } = await import('./io/read-budget.js');
+  const ranges = withRangeReadBudget(asRangeFile(input), readLimits?.inFlightReadBytes);
+  const { metadata } = await readParquetFooter(
+    withRangeReadSignal(bufferRangeFile(ranges), signal),
+    undefined, undefined, true, false, readLimits?.parquetFooterBytes,
+  );
+  signal?.throwIfAborted();
+  return {
+    rowCount: metadata.num_rows,
+    footerBytes: metadata.metadata_length,
+    ...(metadata.created_by === undefined ? {} : { createdBy: metadata.created_by }),
+    rowGroups: metadata.row_groups.map(group => ({
+      rowCount: group.num_rows,
+      uncompressedBytes: group.total_byte_size,
+    })),
+  };
+}
+
+export function readParquet(
+  input: Uint8Array | RangeFile,
+  options: ParquetReadOptions = {},
+): Promise<Record<string, unknown>[]> {
+  return decodeParquetFileRows(asRangeFile(input), emptySchema, readOptions(options));
 }
 
 export function streamParquet(
