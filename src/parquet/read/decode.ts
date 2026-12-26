@@ -64,6 +64,16 @@ export async function decodeParquet(
   return rows ?? [];
 }
 
+function selectParquetBatch(
+  input: RowBatch,
+  select: RowBatchSelector,
+  projection: ParquetReadOptions,
+): RowBatch {
+  const filter = projection.parquetPruning?.columnFilter;
+  return (filter && input.selectColumnRows?.(filter)) ??
+    visibleRows(input, input.rowCount ?? Infinity, undefined, select);
+}
+
 async function* readBatches(
   ranges: RangeFile,
   schema: Schema,
@@ -108,8 +118,7 @@ async function* readBatches(
   );
   for await (const input of batches) {
     const batch = selectRow
-      ? visibleRows(input, input.rowCount ?? Infinity, undefined, selectRow)
-      : input;
+      ? selectParquetBatch(input, selectRow, projection) : input;
     const count = batch.rowCount;
     if (remaining && count !== undefined && count <= remaining.remaining) {
       yield { [scanRowBatch]: batch };

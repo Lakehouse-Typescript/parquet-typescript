@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  readParquet, readParquetLayout, streamParquet, writeParquet,
+} from 'parquet-typescript';
+
+function countedFile(bytes) {
+  return {
+    size: bytes.length,
+    fetched: 0,
+    async read(offset, length) {
+      this.fetched += length;
+      return bytes.subarray(offset, offset + length);
+    },
+  };
+}
+
+test('reads only matching payload pages when every key page spans the target', async () => {
+  const rows = Array.from({ length: 4096 }, (_, id) => ({
+    key: id === 1703 || id === 3526 ? 1 : id % 2 * 4,
+    payload: new Uint8Array(1024).fill(id % 251),
+  }));
+  const bytes = writeParquet([
+    { name: 'key', type: 'int', required: true },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 128,
+    columnEncodings: { key: 'plain', payload: 'plain' },
+  });
+  const { metadata } = await readParquetLayout(bytes);
+  assert.equal(metadata.row_groups.length, 1);
+  const file = countedFile(bytes);
+  const result = await readParquet(file, {
+    columns: ['payload'], filter: { op: 'eq', column: 'key', value: 1 },
+  });
+  assert.deepEqual(result, [1703, 3526].map(id => ({
+    payload: rows[id].payload,
+  })));
+  assert.ok(file.fetched < bytes.length / 4, 'read ' + file.fetched + ' bytes');
+
+  const stream = countedFile(bytes);
+  const selected = streamParquet(stream, {
+    columns: ['payload', 'key'], limit: 1,
+    filter: { op: 'in', column: 'key', values: [1, 2, 1] },
+  });
+  assert.deepEqual(await Array.fromAsync(selected), [rows[1703]]);
+  assert.ok(stream.fetched < bytes.length / 4);
+
+  const miss = countedFile(bytes);
+  assert.deepEqual(await readParquet(miss, {
+    filter: { op: 'in', column: 'key', values: [2, 3] },
+  }), []);
+  assert.ok(miss.fetched < bytes.length / 16);
+});
+
+test('projects matching rows in order across groups and uneven page boundaries', async () => {
+  const schema = [
+    { name: 'id', type: 'long', required: true },
+    { name: 'key', type: 'string' },
+    { name: 'score', type: 'double' },
+    { name: '__proto__', type: 'int', required: true },
+  ];
+  const rows = Array.from({ length: 2048 }, (_, id) => ({
+    id: 9007199254740993n + BigInt(id),
+    key: id % 17 ? '🚀' + (id % 31) : null,
+    score: [NaN, -0, 0, null, 1.25, 2.5][id % 6],
+    ['__proto__']: id,
+  }));
+  const bytes = writeParquet(schema, rows, {
+    rowGroupSizeBytes: 8192, pageSizeBytes: 256, pageRowLimit: 83,
+  });
+  assert.ok((await readParquetLayout(bytes)).metadata.row_groups.length > 1);
+  const keys = Array.from({ length: 12 }, (_, i) => '🚀' + (i * 2));
+  const ids = rows.filter((_, i) => i % 47 === 0).map(row => row.id);
+  for (const [filter, matches] of [
+    [{ op: 'in', column: 'key', values: keys }, row => keys.includes(row.key)],
+    [{ op: 'in', column: 'id', values: ids }, row => ids.includes(row.id)],
+    [{ op: 'gte', column: '__proto__', value: 100 },
+      row => row.__proto__ >= 100],
+    [{ op: 'is-null', column: 'key' }, row => row.key === null],
+    [{ op: 'is-nan', column: 'score' }, row => Number.isNaN(row.score)],
+    [{ op: 'in', column: 'score', values: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
+      row => row.score === 0],
+  ]) {
+    const picked = rows.filter(matches);
+    const options = {
+      filter, columns: ['__proto__', 'id'], limit: 113n,
+      rowGroupConcurrency: 3,
+    };
+    const expected = picked.slice(0, 113).map(row => ({
+      ['__proto__']: row.__proto__, id: row.id,
+    }));
+    const projected = await readParquet(bytes, options);
+    assert.deepEqual(projected, expected);
+    assert.deepEqual(Object.keys(projected[0]), options.columns);
+    const stream = streamParquet(countedFile(bytes), options);
+    assert.deepEqual(await Array.fromAsync(stream), expected);
+    assert.deepEqual(await readParquet(bytes, { filter }), picked);
+    assert.deepEqual(await readParquet(bytes, {
+      filter, columns: [], limit: 2,
+    }), [{}, {}]);
+  }
+});
+
+test('falls back to a full projection for dense keys without rereading the key', async () => {
+  const rows = Array.from({ length: 2048 }, (_, id) => ({
+    key: id % 2, payload: new Uint8Array(256).fill(id % 251),
+  }));
+  const bytes = writeParquet([
+    { name: 'key', type: 'int', required: true },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 128,
+    columnEncodings: { key: 'plain', payload: 'plain' },
+  });
+  const file = countedFile(bytes);
+  const selected = await readParquet(file, {
+    columns: ['payload'], filter: { column: 'key', op: 'eq', value: 1 },
+  });
+  assert.deepEqual(selected, rows.filter(row => row.key === 1)
+    .map(({ payload }) => ({ payload })));
+  assert.ok(file.fetched <= bytes.length, 'read ' + file.fetched + ' bytes');
+});

@@ -1,4 +1,6 @@
-import type { ParquetReadProjection } from '../../../io/read-projection.js';
+import type {
+  ParquetColumnFilter, ParquetReadProjection,
+} from '../../../io/read-projection.js';
 import type { ParquetGroupRetention } from './group-retention.js';
 import { readAheadBufferBudget } from '../../../io/read-ahead-budget.js';
 import type { RowBatch } from '../../../rows/batches.js';
@@ -29,7 +31,19 @@ import {
   type ParquetRowProjection,
 } from '../row-projection.js';
 
-type ParquetFilter = NonNullable<ParquetReadProjection['parquetFilter']>;
+type ParquetFilter = NonNullable<ParquetReadProjection['parquetFilter']> |
+  ParquetColumnFilter;
+
+function scalarMatcher(filter: ParquetFilter) {
+  if ('matchesValue' in filter) {
+    return filter.matchesValue;
+  }
+  const row: Record<string, unknown> = { __proto__: null };
+  return (value: unknown) => {
+    row[filter.field.name] = value;
+    return filter.matches(row);
+  };
+}
 
 function parquetMatchingRows(
   batch: RowBatch,
@@ -40,13 +54,12 @@ function parquetMatchingRows(
     return;
   }
   const input: unknown[] = [];
-  const row: Record<string, unknown> = { __proto__: null };
+  const matches = scalarMatcher(filter);
   const ranges: PageRanges = [];
   let matched = 0;
   for (let index = 0; index < columns.rowCount; index++) {
     columns.readRow(input);
-    row[filter.field.name] = input[0];
-    if (!filter.matches(row)) {
+    if (!matches(input[0])) {
       continue;
     }
     const last = ranges.at(-1);
@@ -93,6 +106,7 @@ function worthSelectiveRead(
 }
 
 interface SelectiveReadOptions {
+  filter: ParquetFilter;
   source: ParquetBuffer | ModularParquet;
   metadata: FileMetaData;
   tree: SchemaTree;
@@ -116,10 +130,10 @@ interface SelectiveRead {
 
 export function selectiveParquetReader({
   source, metadata, tree, leaves, layout, projection, options,
-  footerOffset, cachedFile,
+  footerOffset, cachedFile, filter,
 }: SelectiveReadOptions): SelectiveRead | undefined {
-  const { parquetFilter: filter, parquetPruning: pruning } = projection;
-  if (!filter || !pruning || leaves.size <= 1) {
+  const { parquetPruning: pruning } = projection;
+  if (!pruning || leaves.size <= 1) {
     return;
   }
   const leaf = parquetChildById(tree, filter.field.id);

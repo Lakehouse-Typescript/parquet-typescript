@@ -1,4 +1,5 @@
 import type { Row } from './index.js';
+import type { ParquetColumnFilter } from '../io/read-projection.js';
 import { IcebergError } from '../errors.js';
 import type { PackedUtf8, Utf8Span } from './packed-utf8.js';
 import type {
@@ -192,6 +193,7 @@ export interface RowBatch extends Iterable<
    */
   readonly matchingRowCount?: number;
   readColumns?(plainNative?: boolean): RowBatchColumns;
+  selectColumnRows?(filter: ParquetColumnFilter): RowBatch | undefined;
   selectIntegerRows?(
     selection: IntegerSelection,
     exclusions?: ColumnExclusions,
@@ -202,6 +204,41 @@ export interface RowBatch extends Iterable<
    * on exhaustion.
    */
   readRows?(select?: RowBatchSelector): RowBatchAppender;
+}
+
+export function filteredRowBatch(
+  open: () => () => Row | undefined,
+): RowBatch {
+  return {
+    [Symbol.iterator]() {
+      const next = open();
+      return {
+        next() {
+          const value = next();
+          return value === undefined
+            ? { done: true, value }
+            : { done: false, value };
+        },
+      };
+    },
+    readRows(select) {
+      const next = open();
+      let offset = 0;
+      return (target, capacity) => {
+        while (target.length < capacity) {
+          const row = next();
+          if (row === undefined) {
+            return true;
+          }
+          const value = select ? select(row, offset++) : row;
+          if (value !== undefined) {
+            target.push(value);
+          }
+        }
+        return false;
+      };
+    },
+  };
 }
 
 export async function* rowsFromBatches(

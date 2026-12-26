@@ -244,6 +244,16 @@ async function* readParquetGroups(
   yield* streamParquetGroups(groups, concurrency, readGroup, projection);
 }
 
+// Check the key first when page bounds alone cannot prune a wide group.
+function selectiveFilter(projection: ParquetReadProjection, schema: Schema) {
+  const filter = projection.parquetPruning?.columnFilter;
+  if (projection.parquetFilter || !filter?.equality ||
+      schema.fields.some(field => typeof field.type !== 'string')) {
+    return projection.parquetFilter;
+  }
+  return filter;
+}
+
 export async function* parquetBatches(
   readSource: ParquetBuffer | ModularParquet | (() => ParquetBuffer),
   metadata: FileMetaData,
@@ -317,10 +327,11 @@ export async function* parquetBatches(
     yield* fullScan;
     return;
   }
-  const selective = projection.parquetFilter && pruning && leaves.size > 1
+  const filter = selectiveFilter(projection, schema);
+  const selective = filter && pruning && leaves.size > 1
     ? (await import('./selective-read.js')).selectiveParquetReader({
         source, metadata, tree, leaves, layout, projection, options,
-        footerOffset, cachedFile,
+        footerOffset, cachedFile, filter,
       })
     : undefined;
   const readGroup = parquetGroupReader({

@@ -7,6 +7,7 @@ import { parquetBinaryAppender, parquetBinaryCursor } from './binary-page.js';
 import { parquetPointReader } from './column-page-values.js';
 import { integerParquetRows } from './integer-row-selection.js';
 import {
+  parquetFilteredRows,
   parquetRowMaterializer,
   parquetSpanAppender,
   parquetSpans,
@@ -50,13 +51,12 @@ export function parquetChunkRows(
   }
   return {
     rowCount: end - start,
+    selectColumnRows(filter) {
+      return parquetFilteredRows(names, loadColumns(), start, end, filter);
+    },
     selectIntegerRows(selection, exclusions) {
       return integerParquetRows(
-        loadColumns(),
-        start,
-        end,
-        selection,
-        exclusions,
+        loadColumns(), start, end, selection, exclusions,
       );
     },
     readRows(select) {

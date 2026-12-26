@@ -3,6 +3,7 @@ import type { ColumnData as ParquetChunk } from '../types.js';
 import { runtimeCodeGeneration } from '../../runtime/codegen.js';
 import { IcebergError } from '../../errors.js';
 import { object } from '../../metadata/values.js';
+import { filteredRowBatch } from '../../rows/batches.js';
 import type {
   IntegerSelection,
   ColumnExclusions,
@@ -273,34 +274,5 @@ export function integerParquetRows(
       }
     };
   }
-  return {
-    [Symbol.iterator]() {
-      const next = open();
-      return {
-        next() {
-          const value = next();
-          return value === undefined
-            ? { done: true, value }
-            : { done: false, value };
-        },
-      };
-    },
-    readRows(select) {
-      const next = open();
-      let offset = 0;
-      return (target, capacity) => {
-        while (target.length < capacity) {
-          const row = next();
-          if (row === undefined) {
-            return true;
-          }
-          const value = select ? select(row, offset++) : row;
-          if (value !== undefined) {
-            target.push(value);
-          }
-        }
-        return false;
-      };
-    },
-  };
+  return filteredRowBatch(open);
 }

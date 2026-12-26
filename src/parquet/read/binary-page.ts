@@ -94,7 +94,7 @@ export function parquetUniformBinaryChunk(
 ): ColumnData {
   let values: Uint8Array[] | undefined;
   return {
-    columnName, rowStart, rowEnd, uniformBinary,
+    columnName, rowStart, rowEnd, uniformBinary, decodedPrimitive: 'binary',
     get columnData() {
       if (!values) {
         const { bytes, width } = uniformBinary;

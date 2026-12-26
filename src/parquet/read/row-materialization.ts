@@ -1,5 +1,7 @@
 import { rowTemplate, wideRowFactory } from '../../rows/wide-row-factory.js';
 import { IcebergError } from '../../errors.js';
+import { filteredRowBatch } from '../../rows/batches.js';
+import type { ParquetColumnFilter } from '../../io/read-projection.js';
 import type { Field } from '../../metadata/types.js';
 import type {
   NativeStructSlice,
@@ -186,12 +188,17 @@ function parquetSpanMaterializer(
   };
 }
 
-export function parquetPageSpans(
+interface PageCursor {
+  pages: readonly ParquetChunk[];
+  index: number;
+}
+
+function pageCursors(
   columns: readonly ParquetReadColumn[],
   start: number,
   end: number,
-): ((row: number) => { end: number; pages: ParquetChunk[] }) | undefined {
-  const cursors: { pages: readonly ParquetChunk[]; index: number }[] = [];
+): PageCursor[] | undefined {
+  const cursors: PageCursor[] = [];
   for (const { field, pages, firstPage } of columns) {
     if (
       !pages ||
@@ -203,7 +210,11 @@ export function parquetPageSpans(
     }
     cursors.push({ pages, index: firstPage });
   }
-  return (row) => {
+  return cursors;
+}
+
+function spanReader(cursors: PageCursor[], end: number) {
+  return (row: number) => {
     let spanEnd = end;
     const pages = cursors.map((cursor) => {
       let page = parquetPageAt(cursor.pages, cursor.index);
@@ -215,6 +226,61 @@ export function parquetPageSpans(
     });
     return { end: spanEnd, pages };
   };
+}
+
+export function parquetPageSpans(
+  columns: readonly ParquetReadColumn[],
+  start: number,
+  end: number,
+) {
+  const cursors = pageCursors(columns, start, end);
+  return cursors && spanReader(cursors, end);
+}
+
+// The public projection appends filter-only fields after the requested
+// columns. Test the decoded value before allocating a result object. Only
+// canonical pages can skip the regular value and required-field checks.
+export function parquetFilteredRows(
+  names: readonly string[],
+  columns: readonly ParquetReadColumn[],
+  start: number,
+  end: number,
+  { field, matchesValue, outputCount }: ParquetColumnFilter,
+) {
+  const index = names.lastIndexOf(field.name);
+  const cursors = pageCursors(columns, start, end);
+  if (index < 0 || !cursors) {
+    return;
+  }
+  const output = names.slice(0, outputCount);
+  const template = rowTemplate(output, null);
+  return filteredRowBatch(() => {
+    const nextSpan = spanReader(cursors.map(cursor => ({ ...cursor })), end);
+    let row = start;
+    let stop = start;
+    let key: ParquetChunk;
+    let materialize: ReturnType<typeof parquetSpanMaterializer>;
+    return () => {
+      while (row < end) {
+        if (row === stop) {
+          const span = nextSpan(row);
+          stop = span.end;
+          key = parquetPageAt(span.pages, index);
+          span.pages.length = outputCount;
+          materialize = outputCount
+            ? parquetSpanMaterializer(output, span.pages, template)
+            : () => ({});
+        }
+        const { columnData, rowStart } = key;
+        while (row < stop) {
+          const position = row++;
+          if (matchesValue(columnData[position - rowStart])) {
+            return materialize(position);
+          }
+        }
+      }
+    };
+  });
 }
 
 export function parquetSpans(

@@ -1,4 +1,7 @@
 import { IcebergError } from './errors.js';
+import type {
+  ParquetColumnFilter, ParquetReadProjection,
+} from './io/read-projection.js';
 import type { ParquetFilter } from './filter-types.js';
 import type { Field, Primitive, Schema } from './metadata/types.js';
 import {
@@ -13,6 +16,7 @@ type Comparison = Extract<ParquetFilter, { value: unknown }>;
 type Literal = Comparison['value'];
 
 interface BoundFilter {
+  scalar?: Pick<ParquetColumnFilter, 'field' | 'matchesValue'>;
   matches(row: Row): boolean;
   mightMatch(metrics: PredicateMetrics): boolean;
 }
@@ -65,17 +69,26 @@ function matchesOrder(op: Comparison['op'], order: number): boolean {
   }
 }
 
+// These decoded values and their validated literals have the same JS
+// representation. Binary and logical types still use the typed comparator.
+function directEquality(type: Primitive): boolean {
+  return type === 'int' || type === 'long' || type === 'string' ||
+    type === 'float' || type === 'double' || type === 'boolean';
+}
+
 function comparison(
-  { id, name }: Field, type: Primitive, op: Comparison['op'], value: Literal,
+  field: Field, type: Primitive, op: Comparison['op'], value: Literal,
 ): BoundFilter {
+  const { id, name } = field;
   const target = literal(type, value);
   const order = (input: unknown) => compare(type, input, target);
+  const matchesValue = op === 'eq' && directEquality(type)
+    ? (input: unknown) => input === target
+    : (input: unknown) => input != null && !Number.isNaN(input) &&
+      matchesOrder(op, order(input));
   return {
-    matches(row) {
-      const input = row[name];
-      return input != null && !Number.isNaN(input) &&
-        matchesOrder(op, order(input));
-    },
+    scalar: { field, matchesValue },
+    matches: row => matchesValue(row[name]),
     mightMatch(metrics) {
       if (metrics.nullCounts?.get(id) === metrics.recordCount) {
         return false;
@@ -103,11 +116,12 @@ function comparison(
   };
 }
 
-// Sort once so both exact lookups and page pruning can start with a
-// binary search. Use the same ordering as eq, including binary and decimals.
+// Keep sorted targets for pruning. Hash larger lists when JS equality
+// agrees with eq, including both signs of zero. NaN literals are rejected.
 function membership(
-  { id, name }: Field, type: Primitive, values: readonly Literal[],
+  field: Field, type: Primitive, values: readonly Literal[],
 ): BoundFilter {
+  const { id, name } = field;
   const sorted = values.map(value => literal(type, value))
     .sort((a, b) => compare(type, a, b));
   const targets = sorted.filter((value, index) => {
@@ -128,15 +142,21 @@ function membership(
     }
     return start;
   }
+  const members = targets.length >= 8 && directEquality(type)
+    ? new Set<unknown>(targets) : undefined;
+  function matchesValue(input: unknown) {
+    if (members) {
+      return members.has(input);
+    }
+    if (input == null || Number.isNaN(input)) {
+      return false;
+    }
+    const target = targets[lowerBound(input)];
+    return target !== undefined && compare(type, input, target) === 0;
+  }
   return {
-    matches(row) {
-      const input = row[name];
-      if (input == null || Number.isNaN(input)) {
-        return false;
-      }
-      const target = targets[lowerBound(input)];
-      return target !== undefined && compare(type, input, target) === 0;
-    },
+    scalar: { field, matchesValue },
+    matches: row => matchesValue(row[name]),
     mightMatch(metrics) {
       if (!targets.length ||
           metrics.nullCounts?.get(id) === metrics.recordCount) {
@@ -214,15 +234,18 @@ function prepare(
       op === 'is-nan' || op === 'not-nan') {
     checkKeys(filter, ['op', 'column']);
     return lookup => {
-      const { id, type } = lookup(column);
+      const field = lookup(column);
+      const { id, type } = field;
       const nan = op === 'is-nan' || op === 'not-nan';
       const positive = op === 'is-null' || op === 'is-nan';
       if (nan && type !== 'float' && type !== 'double') {
         invalid('expected a floating-point column: ' + column);
       }
+      const matchesValue = (input: unknown) =>
+        (nan ? Number.isNaN(input) : input == null) === positive;
       return {
-        matches: row =>
-          (nan ? Number.isNaN(row[column]) : row[column] == null) === positive,
+        scalar: { field, matchesValue },
+        matches: row => matchesValue(row[column]),
         mightMatch(metrics) {
           const counts = nan ? metrics.nanCounts : metrics.nullCounts;
           return counts?.get(id) !== (positive ? 0n : metrics.recordCount);
@@ -280,6 +303,12 @@ export function prepareFilter(
   const fieldIds = new Set<number>();
   const bloomFieldIds = new Set<number>();
   let bound: BoundFilter;
+  const pruning: NonNullable<ParquetReadProjection['parquetPruning']> = {
+    fieldIds,
+    ...(equality.size && { bloomFieldIds }),
+    mightMatch: metrics => bound.mightMatch(metrics),
+    onSkip() {},
+  };
   return {
     columns: selected,
     bind(schema: Schema) {
@@ -295,13 +324,17 @@ export function prepareFilter(
         }
         return field;
       });
+      // Point lookups can reject most rows. For other predicates, keep the
+      // regular row appender unless we can also avoid a second projection.
+      if (bound.scalar && (equality.size || template)) {
+        pruning.columnFilter = {
+          ...bound.scalar,
+          outputCount: output?.length ?? schema.fields.length,
+          equality: equality.size > 0,
+        };
+      }
     },
-    pruning: {
-      fieldIds,
-      ...(equality.size && { bloomFieldIds }),
-      mightMatch: (metrics: PredicateMetrics) => bound.mightMatch(metrics),
-      onSkip() {},
-    },
+    pruning,
     selectRow(row: Row) {
       if (!bound.matches(row)) {
         return;
