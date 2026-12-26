@@ -1,5 +1,6 @@
 import { IcebergError } from '../errors.js';
 import { INT_MAX } from '../metadata/values.js';
+import { littleEndian } from './format.js';
 import type { DecodedArray } from './types.js';
 import type { ByteWriter as Writer } from './write/byte-writer.js';
 import { packUnsigned32 } from './hybrid-encoding.js';
@@ -102,7 +103,6 @@ function writePackedInt32Block(
   widths: Uint8Array,
   packed: Uint8Array,
 ): void {
-  writer.appendZigZag(min);
   for (let block = 0; block < miniBlocks; block++) {
     const start = block * miniBlockSize;
     const end = Math.min(start + miniBlockSize, count);
@@ -224,6 +224,7 @@ export function writeDeltaInt32(
       min = Math.min(min, delta);
       previous = value;
     }
+    writer.appendZigZag(min);
     writePackedInt32Block(
       writer, count, min, deltas, adjusted, widths, packed,
     );
@@ -282,6 +283,9 @@ export function writeDeltaInt64(writer: Writer, values: DecodedArray): void {
 
   const deltas = new BigInt64Array(blockSize);
   const adjusted = new BigUint64Array(deltas.buffer);
+  const words = new Int32Array(deltas.buffer);
+  const unsigned = new Uint32Array(deltas.buffer);
+  const lowWord = littleEndian ? 0 : 1;
   const widths = new Uint8Array(miniBlocks);
   const packed = new Uint8Array(miniBlockSize * 8);
   let index = 1;
@@ -304,6 +308,19 @@ export function writeDeltaInt64(writer: Writer, values: DecodedArray): void {
     writer.appendZigZag(min);
     if (min === max) {
       writer.appendUint32(0);
+      continue;
+    }
+    if (max - min <= 0xffff_ffffn) {
+      // Each delta minus the minimum fits in 32 bits, even if the minimum
+      // itself is wide. Compact the low words in place, then subtract
+      // modulo 2^32 in the same packer used for INT32 pages.
+      for (let slot = 0; slot < count; slot++) {
+        words[slot] = words[slot * 2 + lowWord] ?? 0;
+      }
+      writePackedInt32Block(
+        writer, count, Number(BigInt.asIntN(32, min)), words, unsigned,
+        widths, packed,
+      );
       continue;
     }
     for (let block = 0; block < miniBlocks; block++) {

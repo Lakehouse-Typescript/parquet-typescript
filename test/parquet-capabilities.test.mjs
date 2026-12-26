@@ -76,6 +76,30 @@ test('uses integer delta encoding in DataPageV1', async () => {
   assert.deepEqual(await readParquet(file), rows);
 });
 
+test('packs INT64 deltas across the 32-bit range boundary', async () => {
+  const schema = [{ name: 'ts', type: 'long', required: true }];
+  const rows = [{ ts: (1n << 63n) - 2n }];
+  // Include signed wraparound, wide minima and a partial final miniblock.
+  function block(minimum, span, count = 128) {
+    for (let i = 0; i < count; i++) {
+      const delta = minimum + (i % 2 ? span : 0n);
+      rows.push({ ts: BigInt.asIntN(64, rows.at(-1).ts + delta) });
+    }
+  }
+  block(99n, 2n);
+  block((1n << 48n) - 2n, 0xffff_ffffn);
+  block(-(1n << 50n), 0x1_0000_0000n);
+  block(-0x8000_0001n, 7n, 37);
+  for (const pageVersion of ['v1', 'v2']) {
+    const file = writeParquet(schema, rows, {
+      compression: 'uncompressed',
+      columnEncodings: { ts: 'delta-binary-packed' },
+      pageVersion,
+    });
+    assert.deepEqual(await readParquet(file), rows);
+  }
+});
+
 test('reads multiple row groups in order with explicit budgets', async () => {
   const rows = Array.from({ length: 300 }, (_, id) => ({ id, label: 'row' }));
   const file = writeParquet(
