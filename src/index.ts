@@ -4,6 +4,7 @@ import {
   decodeParquetFileRows,
 } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
+import { FlatParquetRows } from './parquet/write/flat-rows.js';
 import { encodeParquet, ParquetBatchEncoder } from './parquet/write/index.js';
 import { emptySchema, readSchema, writeSchema } from './public-schema.js';
 import type { ParquetSchema } from './schema-types.js';
@@ -16,6 +17,7 @@ import type {
 } from './io/read-limits.js';
 import { readLimit } from './io/read-limits.js';
 import { parquetEncodingPrefix } from './metadata/column-properties.js';
+import { copyWriteRow } from './write/copy-row.js';
 
 export type {
   ParquetField,
@@ -244,7 +246,8 @@ export async function* writeParquetStream(
   const internalSchema = writeSchema(schema);
   const properties = writeProperties(options);
   const encoder = new ParquetBatchEncoder(internalSchema, properties);
-  let batch: Record<string, unknown>[] = [];
+  const batch: FlatParquetRows | Record<string, unknown>[] =
+    FlatParquetRows.forSchema(internalSchema) ?? [];
   let written = false;
   const append = () => {
     const result = encoder.append(batch);
@@ -253,12 +256,21 @@ export async function* writeParquetStream(
         'INVALID_OPERATION', 'Unable to encode Parquet batch',
       );
     }
-    batch = [];
+    if (Array.isArray(batch)) {
+      batch.length = 0;
+    } else {
+      batch.clear(false);
+    }
     return result.bytes;
   };
   for await (const row of rows) {
     options.signal?.throwIfAborted();
-    batch.push(row);
+    // The source can reuse the row and its buffers as soon as it resumes.
+    if (Array.isArray(batch)) {
+      batch.push(copyWriteRow(row));
+    } else {
+      batch.push(row, false);
+    }
     if (batch.length >= batchRows) {
       yield append();
       written = true;

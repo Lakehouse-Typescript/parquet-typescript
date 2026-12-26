@@ -50,6 +50,46 @@ test("streams multiple batches into one readable file with accurate offsets", as
   assert.equal(footer(single).created_by, "parquet-typescript");
 });
 
+test("captures reused rows across full and partial batches", async () => {
+  function* source() {
+    const row = {};
+    for (const value of rows) {
+      Object.assign(row, value);
+      yield row;
+    }
+    row.id = -1n;
+    row.label = "done";
+  }
+  const bytes = await collect(writeParquetStream(schema, source(), {
+    batchRows: 4,
+  }));
+  assert.deepEqual(await readParquet(bytes), rows);
+});
+
+test("captures shared nested values before advancing an async source", async () => {
+  const fields = [
+    { name: "payload", type: "binary" },
+    { name: "attrs", type: { type: "map", key: "string", value: "int" } },
+  ];
+  async function* source() {
+    const payload = new Uint8Array(1);
+    const attrs = new Map();
+    for (const value of [1, 2, 3]) {
+      payload[0] = value;
+      attrs.set("id", value);
+      yield { payload, attrs };
+    }
+    payload.fill(0);
+    attrs.clear();
+  }
+  const expected = [1, 2, 3].map((value) => ({
+    payload: Uint8Array.of(value),
+    attrs: new Map([["id", value]]),
+  }));
+  const bytes = await collect(writeParquetStream(fields, source()));
+  assert.deepEqual(await readParquet(bytes), expected);
+});
+
 test("handles empty input, cancellation and invalid batch sizes", async () => {
   const empty = await collect(writeParquetStream(schema, []));
   assert.deepEqual(await readParquet(empty), []);

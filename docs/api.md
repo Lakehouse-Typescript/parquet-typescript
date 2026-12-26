@@ -37,6 +37,9 @@ console.log(rows); // [{ message: 'ready' }]
 
 `writeParquetStream` accepts an iterable or async iterable of rows and yields
 chunks of one Parquet file. Write the chunks in order to a destination.
+The writer captures each row before requesting the next one. A generator can
+reuse the row, its nested values, and byte buffers when it resumes after
+`yield`.
 
 ```ts
 import { createWriteStream } from 'node:fs';
