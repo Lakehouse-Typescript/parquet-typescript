@@ -1,4 +1,6 @@
-# Parquet features
+# Parquet TypeScript features
+
+[Quick start](README.md#quickstart) · [parquet-typescript](README.md)
 
 ## Inspect a file
 

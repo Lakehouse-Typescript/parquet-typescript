@@ -1,11 +1,13 @@
-# parquet-typescript
+# Parquet TypeScript — Apache Parquet files and streams
+
+Read, write, and stream Apache Parquet files in TypeScript and JavaScript. Select individual columns, inspect file metadata, or process rows as a stream.
 
 [![npm version][npm-version]][npm-package]
 [![weekly downloads][npm-downloads]][npm-package]
 [![license][npm-license]][license-file]
 [![TypeScript types][npm-types]][npm-package]
 
-Node.js 22.15+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
+Node.js 22.15+ · [`parquet-typescript` on npm][lh-pkg] · [Ecosystem][lh-hub]
 
 [npm-version]: https://img.shields.io/npm/v/parquet-typescript
 [npm-downloads]: https://img.shields.io/npm/dw/parquet-typescript
@@ -14,12 +16,8 @@ Node.js 22.15+ · [npm][lh-pkg] · [Ecosystem][lh-hub]
 [npm-package]: https://www.npmjs.com/package/parquet-typescript
 [license-file]: LICENSE
 
-Read and write Apache Parquet files from TypeScript and JavaScript apps.
-Select the columns your app needs or stream rows one at a time.
-
 [Quick start](#quickstart) · [Features](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md) · [Guides](#documentation)
 · [Development](#development) · [License](#license)
-
 
 - **Node.js 22.15 or later.** Read and write local Parquet files.
 - **Browsers and Workers.** Use the same package import with a bundler.
