@@ -124,6 +124,31 @@ test('reads multiple row groups in order with explicit budgets', async () => {
   });
 });
 
+test('filters individual rows when the writer omitted statistics', async () => {
+  const file = writeParquet([
+    { name: 'id', type: 'int' }, { name: 'kind', type: 'string' },
+  ], [{ id: 1, kind: null }, { id: 2, kind: 'a' }, { id: 3, kind: 'b' }]);
+  const { bytes, start, wire } = footerOf(file);
+  // Remove the column index location and statistics for each column chunk.
+  for (const chunk of wire.field_4[0].field_1) {
+    delete chunk.field_6;
+    delete chunk.field_7;
+    delete chunk.field_3.field_12;
+  }
+  const footer = compactStruct(wire);
+  const trailer = Buffer.alloc(8);
+  trailer.writeUInt32LE(footer.length);
+  trailer.write('PAR1', 4);
+  const input = Buffer.concat([bytes.subarray(0, start), footer, trailer]);
+  assert.deepEqual(await readParquet(input, {
+    columns: ['id'],
+    filter: { op: 'or', predicates: [
+      { column: 'kind', op: 'is-null' },
+      { column: 'kind', op: 'eq', value: 'b' },
+    ] },
+  }), [{ id: 1 }, { id: 3 }]);
+});
+
 test('rejects an oversized footer before requesting its remaining bytes', async () => {
   const file = writeParquet([{ name: 'id', type: 'int' }], [{ id: 1 }]);
   const { bytes, start, wire } = footerOf(file);

@@ -98,12 +98,50 @@ You can also pass a `RangeFile` to `readParquet` to collect the rows in an
 array. For an HTTP source, send a byte range request from `offset` through
 `offset + length - 1`. Pass `signal` to your HTTP request.
 
+## Filter rows before reading the result
+
+Pass the same `filter` to `readParquet` or `streamParquet`. This query returns
+the first 20 matching messages in file order. The reader checks `id` without
+including it in the output.
+
+```ts
+import { readParquet, type ParquetFilter } from 'parquet-typescript';
+
+const filter = {
+  op: 'and',
+  predicates: [
+    { column: 'id', op: 'gte', value: 1000n },
+    { column: 'id', op: 'lt', value: 2000n },
+    { column: 'message', op: 'not-null' },
+  ],
+} satisfies ParquetFilter;
+
+const messages = await readParquet(bytes, {
+  columns: ['message'],
+  filter,
+  limit: 20,
+});
+```
+
+- Use exact top-level column names. Compare scalar values with `eq`, `neq`,
+  `lt`, `lte`, `gt` or `gte`. Use `bigint` for large integers, strings for
+  decimals and `Uint8Array` for binary data. Strings use UTF-8 byte order.
+- Comparisons exclude nulls and NaN, including for `neq`. Both signs of zero
+  compare equal. Use `is-null` or `not-null` without a value to test nulls.
+- Combine conditions with `and` or `or` and a nonempty `predicates` array.
+  Filters accept up to 64 levels. Invalid filters raise `INVALID_ARGUMENT`.
+- The reader can skip row groups and indexed pages when statistics rule out
+  a match. It checks the remaining rows individually, including when the
+  writer omitted statistics. Use a range source to avoid downloading skipped
+  data. Sorted columns usually give the most selective bounds.
+
 ## Read options
 
 | Option | What it does |
 | --- | --- |
 | `columns` | Selects top-level columns. Omit it to read all columns. |
-| `limit` | Maximum rows to return. `0` skips file reads. |
+| `filter` | Tests rows before projection and the output limit. |
+| `limit` | Maximum matching rows to return. `0` skips file reads. |
 | `signal` | Cancels the read and is passed to the range source. |
 | `rowGroupConcurrency` | Loads row groups in parallel, preserving file order. |
 | `readLimits` | Controls how much data the reader can read or decode. |

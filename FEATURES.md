@@ -7,6 +7,8 @@
 
 ## Read selected data
 
+- [Filter rows](docs/api.md#filter-rows-before-reading-the-result) with
+  comparisons and null checks. Skip row groups and pages using statistics.
 - Project only the columns an application needs and set a row limit.
 - Collect the result or iterate rows incrementally with `streamParquet`.
 

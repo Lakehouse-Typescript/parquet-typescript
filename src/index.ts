@@ -4,6 +4,8 @@ import {
   decodeParquetFileRows,
 } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
+import type { ParquetFilter } from './filter-types.js';
+import { prepareFilter } from './public-filter.js';
 import { FlatParquetRows } from './parquet/write/flat-rows.js';
 import { encodeParquet, ParquetBatchEncoder } from './parquet/write/index.js';
 import { emptySchema, readSchema, writeSchema } from './public-schema.js';
@@ -24,6 +26,7 @@ export type {
   ParquetSchema,
   ParquetType,
 } from './schema-types.js';
+export type { ParquetFilter } from './filter-types.js';
 export type { RangeFile } from './io/range-file.js';
 export { ParquetError, IcebergError, getIcebergErrorCode } from './errors.js';
 export type { IcebergErrorCode as ParquetErrorCode } from './errors.js';
@@ -33,6 +36,8 @@ export type ParquetReadLimits = ParquetReadLimitOptions &
 
 export interface ParquetReadOptions {
   columns?: readonly string[];
+  /** Filter before projection and limit using row-group and page statistics. */
+  filter?: ParquetFilter;
   limit?: number | bigint;
   signal?: AbortSignal;
   readLimits?: ParquetReadLimits;
@@ -65,17 +70,28 @@ export interface ParquetWriteOptions {
 }
 
 function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
-  const supported = new Set(['columns', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency']);
+  const supported = new Set([
+    'columns', 'filter', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency',
+  ]);
   for (const key of Object.keys(options)) {
     if (!supported.has(key)) {
-      throw new IcebergError('INVALID_ARGUMENT', `Unsupported Parquet read option: ${key}`);
+      throw new IcebergError(
+        'INVALID_ARGUMENT', `Unsupported Parquet read option: ${key}`,
+      );
     }
   }
   const { columns, limit, signal, readLimits, rowGroupConcurrency } = options;
   if (columns && new Set(columns).size !== columns.length) {
     throw new IcebergError('INVALID_ARGUMENT', 'Repeated column in projection');
   }
+  const filter = options.filter === undefined
+    ? undefined : prepareFilter(options.filter, columns);
   return {
+    ...(filter && {
+      parquetPruning: filter.pruning,
+      selectRow: filter.selectRow,
+      parquetFooterWindow: 8,
+    }),
     ...(limit !== undefined && { limit }),
     ...(signal && { parquetReadSignal: signal }),
     ...(readLimits && { readLimits }),
@@ -90,7 +106,9 @@ function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
           'CORRUPT_DATA', 'Parquet reader did not provide its schema',
         );
       }
-      return readSchema(tree, columns);
+      const schema = readSchema(tree, filter?.columns ?? columns);
+      filter?.bind(schema);
+      return schema;
     },
   };
 }

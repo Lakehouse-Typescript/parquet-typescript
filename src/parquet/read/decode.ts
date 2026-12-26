@@ -12,8 +12,9 @@ import {
   iterateScanRows,
   scanRowBatch,
   takeBatchRows,
+  visibleRows,
 } from '../../rows/batches.js';
-import type { RowBatch } from '../../rows/batches.js';
+import type { RowBatch, RowBatchSelector } from '../../rows/batches.js';
 
 let plaintext: Promise<typeof import('./plaintext.js')> | undefined;
 function readPlaintext() {
@@ -28,6 +29,8 @@ export interface ParquetFileReadOptions extends
   ParquetReadProjection<ParquetLimits & RangeReadLimitOptions> {
   /** Maximum number of rows to return. Zero skips all file reads. */
   limit?: LongLike;
+  /** Select matching rows and project away filter-only fields. */
+  selectRow?: RowBatchSelector;
 }
 
 function appendParquetRows(
@@ -69,7 +72,7 @@ async function* readBatches(
   prepared?: AsyncIterable<RowBatch, void, unknown>,
 ): AsyncGenerator<{ [scanRowBatch]: RowBatch }, void, unknown> {
   options.parquetReadSignal?.throwIfAborted();
-  const { limit, ...projection } = options;
+  const { limit, selectRow, ...projection } = options;
   let remaining: ScanRowLimit | undefined;
   try {
     remaining = limit === undefined ? undefined : new ScanRowLimit(limit);
@@ -82,16 +85,31 @@ async function* readBatches(
   if (remaining?.remaining === 0) {
     return;
   }
+  // A filtered limit can be reached while later groups are still loading.
+  // Cancel those reads before the group scheduler waits for them to settle.
+  if (selectRow && (projection.parquetRowGroupConcurrency ?? 1) > 1) {
+    const controller = new AbortController();
+    const signal = projection.parquetReadSignal;
+    projection.parquetReadSignal = signal
+      ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+    projection.cancelParquetReads = () => controller.abort();
+  }
   const { decodeParquetFileBatches } = await readPlaintext();
   const batches = prepared ?? decodeParquetFileBatches(
     bufferRangeFile(withRangeReadBudget(
       ranges, projection.readLimits?.inFlightReadBytes,
     )),
     schema,
-    { ...projection, parquetFilePrefix: remaining?.remaining },
+    // An output limit cannot bound the input when rows can be rejected.
+    selectRow ? projection : {
+      ...projection, parquetFilePrefix: remaining?.remaining,
+    },
     bufferSmallGroups,
   );
-  for await (const batch of batches) {
+  for await (const input of batches) {
+    const batch = selectRow
+      ? visibleRows(input, input.rowCount ?? Infinity, undefined, selectRow)
+      : input;
     const count = batch.rowCount;
     if (remaining && count !== undefined && count <= remaining.remaining) {
       yield { [scanRowBatch]: batch };
@@ -151,8 +169,11 @@ export function decodeParquetFile(
   options: ParquetFileReadOptions = {},
 ): AsyncGenerator<Record<string, unknown>, void, unknown> {
   const open = (projection: ParquetFileReadOptions) =>
-    iterateScanRows(readBatches(ranges, schema, projection), () => true);
-  if (options.limit === undefined) {
+    iterateScanRows(
+      readBatches(ranges, schema, projection), () => true,
+      projection.selectRow ? projection.parquetReadSignal : undefined,
+    );
+  if (options.limit === undefined && !options.selectRow) {
     return open(options);
   }
   return cancellableReadIterator(options.parquetReadSignal, (signal) =>

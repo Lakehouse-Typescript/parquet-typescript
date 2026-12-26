@@ -30,6 +30,17 @@ if (rows.length !== 1 || rows[0].id !== 9007199254740993n ||
     rows[0].value !== 1.25) {
   throw new Error('Unexpected packaged Parquet result');
 }
+const selected = await readParquet(bytes, {
+  columns: ['value'],
+  filter: { op: 'and', predicates: [
+    { column: 'id', op: 'eq', value: 9007199254740993n },
+    { column: 'value', op: 'not-null' },
+  ] },
+});
+if (selected.length !== 1 || selected[0].value !== 1.25 ||
+    'id' in selected[0]) {
+  throw new Error('Unexpected filtered Parquet result');
+}
 `;
 
 async function checkBrowser(installed) {
