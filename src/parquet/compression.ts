@@ -38,11 +38,11 @@ function parquetCompression(
       };
     }
     case 'BROTLI': {
-      const quality = compressionLevel(levelKey, level, 0, 11);
-      const settings =
-        quality === undefined
-          ? undefined
-          : { params: { [constants.BROTLI_PARAM_QUALITY]: quality } };
+      // Node defaults to maximum compression. Keep that available as 11.
+      const quality = compressionLevel(levelKey, level, 0, 11) ?? 4;
+      const settings = {
+        params: { [constants.BROTLI_PARAM_QUALITY]: quality },
+      };
       return {
         codec,
         compressors: { BROTLI: (bytes) => brotliCompressSync(bytes, settings) },

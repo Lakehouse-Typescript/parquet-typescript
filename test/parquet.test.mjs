@@ -120,3 +120,23 @@ test('preserves the full unsigned integer range in PyArrow files', async () => {
     { u32: 4294967295, u64: 18446744073709551615n },
   ]);
 });
+
+test('Brotli defaults to level 4 and respects explicit levels', async () => {
+  const fields = [{ name: 'value', type: 'string' }];
+  const input = Array.from({ length: 1000 }, (_, i) => ({
+    value: 'orders-' + (i % 29) + '-item-' + i,
+  }));
+  const write = (compressionLevel) => writeParquet(fields, input, {
+    compression: 'brotli',
+    compressionLevel,
+  });
+  const bytes = write();
+  assert.deepEqual(bytes, write(4));
+  for (const level of [0, 11]) {
+    const explicit = write(level);
+    assert.notDeepEqual(bytes, explicit);
+    assert.deepEqual(await readParquet(explicit), input);
+  }
+  assert.throws(() => write(12), /Invalid compression level/);
+  assert.deepEqual(await readParquet(bytes), input);
+});
