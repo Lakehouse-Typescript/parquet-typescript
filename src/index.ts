@@ -19,6 +19,7 @@ import type {
 } from './io/read-limits.js';
 import { readLimit } from './io/read-limits.js';
 import { parquetEncodingPrefix } from './metadata/column-properties.js';
+import { hasBounds } from './metrics/bounds-values.js';
 import { copyWriteRow } from './write/copy-row.js';
 
 export type {
@@ -67,6 +68,8 @@ export interface ParquetWriteOptions {
   pageSizeBytes?: number;
   pageRowLimit?: number;
   columnEncodings?: Readonly<Record<string, ParquetColumnEncoding>>;
+  /** Write an adaptively sized Bloom filter per row group for these columns. */
+  bloomFilterColumns?: readonly string[];
 }
 
 function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
@@ -203,7 +206,9 @@ export function streamParquet(
   return decodeParquetFile(file, emptySchema, readOptions(options));
 }
 
-function writeProperties(options: ParquetWriteOptions): Record<string, string> {
+function writeProperties(
+  schema: ParquetSchema, options: ParquetWriteOptions,
+): Record<string, string> {
   const properties: Record<string, string> = {};
   if (options.compression !== undefined) {
     properties['write.parquet.compression-codec'] = options.compression;
@@ -229,6 +234,28 @@ function writeProperties(options: ParquetWriteOptions): Record<string, string> {
   )) {
     properties[parquetEncodingPrefix + column] = encoding;
   }
+  const columns = options.bloomFilterColumns;
+  if (columns !== undefined) {
+    if (!Array.isArray(columns) ||
+        columns.some(name => typeof name !== 'string') ||
+        new Set(columns).size !== columns.length) {
+      throw new IcebergError(
+        'INVALID_ARGUMENT', 'Expected an array of unique Bloom filter columns',
+      );
+    }
+    properties['write.parquet.bloom-filter-adaptive-enabled'] = 'true';
+    const types = new Map(schema.map(field => [field.name, field.type]));
+    for (const name of columns) {
+      const type = types.get(name);
+      if (typeof type !== 'string' || type === 'boolean' || !hasBounds(type)) {
+        throw new IcebergError(
+          'INVALID_ARGUMENT',
+          `Unsupported Parquet Bloom filter column: ${name}`,
+        );
+      }
+      properties['write.parquet.bloom-filter-enabled.column.' + name] = 'true';
+    }
+  }
   return properties;
 }
 
@@ -238,7 +265,7 @@ export function writeParquet(
   options: ParquetWriteOptions = {},
 ): Uint8Array {
   return encodeParquet(
-    writeSchema(schema), [...rows], writeProperties(options),
+    writeSchema(schema), [...rows], writeProperties(schema, options),
   );
 }
 
@@ -262,7 +289,7 @@ export async function* writeParquetStream(
   }
   options.signal?.throwIfAborted();
   const internalSchema = writeSchema(schema);
-  const properties = writeProperties(options);
+  const properties = writeProperties(schema, options);
   const encoder = new ParquetBatchEncoder(internalSchema, properties);
   const batch: FlatParquetRows | Record<string, unknown>[] =
     FlatParquetRows.forSchema(internalSchema) ?? [];

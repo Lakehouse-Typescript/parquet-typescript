@@ -154,6 +154,39 @@ candidate rows in file order. For `eq` and `in`, a Bloom filter or a complete
 dictionary can rule out a row group even if its minimum and maximum span the
 requested keys. Missing or inconclusive indexes leave the group eligible.
 
+### Write Bloom filters for key lookups
+
+Use `bloomFilterColumns` on `writeParquet` or `writeParquetStream` when you
+often look up a few keys in unsorted data. A Bloom filter can rule out
+a row group even if the key falls between the group's minimum and maximum.
+The reader checks candidate rows individually for an exact match.
+
+```ts
+import { readParquet, writeParquet } from 'parquet-typescript';
+
+const bytes = writeParquet([
+  { name: 'id', type: 'long', required: true },
+  { name: 'message', type: 'string' },
+], [
+  { id: 42n, message: 'ready' },
+  { id: 7n, message: 'waiting' },
+  { id: 99n, message: 'sent' },
+], { bloomFilterColumns: ['id'] });
+
+const rows = await readParquet(bytes, {
+  columns: ['message'],
+  filter: { column: 'id', op: 'in', values: [99n, 42n, 42n] },
+});
+// [{ message: 'ready' }, { message: 'sent' }]
+```
+
+Bloom filters are off by default. They add work when writing and can
+increase file size and the number of range requests. Choose unique names
+of top-level scalar columns. Boolean, nested, geospatial and variant
+columns are unsupported. The writer sizes each filter from the distinct
+hashes in that row group, up to 1 MiB per column per group. It skips
+all-null chunks.
+
 ## Read options
 
 | Option | What it does |
@@ -207,6 +240,7 @@ structs, lists, and maps.
 | `pageRowLimit` | Sets the maximum number of rows per page. |
 | `pageVersion` | Selects `v1` or `v2` data pages. The default is `v2`. |
 | `columnEncodings` | Chooses how to store values in specific columns. |
+| `bloomFilterColumns` | Adds Bloom filters for selected columns. |
 
 Writer compression choices are `uncompressed`, `snappy`, `gzip`, `zstd`,
 `brotli`, `lz4`, and `lz4_raw`. Use Node.js for Brotli writes. Prefer

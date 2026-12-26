@@ -17,6 +17,8 @@
 
 ## Create files
 
+- [Write Bloom filters](docs/api.md#write-bloom-filters-for-key-lookups) for
+  selected columns with either writer to speed up equality and IN lookups.
 - Write Parquet data from TypeScript or JavaScript and read local files in Node.js.
 - Check the resulting row counts and row-group sizes through the metadata API.
 

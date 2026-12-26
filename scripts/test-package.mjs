@@ -24,6 +24,7 @@ const bytes = writeParquet([
   { name: 'value', type: 'double' },
 ], [{ id: 9007199254740993n, value: 1.25 }], {
   columnEncodings: { value: 'alp' },
+  bloomFilterColumns: ['id'],
 });
 const rows = await readParquet(bytes);
 if (rows.length !== 1 || rows[0].id !== 9007199254740993n ||
