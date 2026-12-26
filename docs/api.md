@@ -128,12 +128,31 @@ const messages = await readParquet(bytes, {
   decimals and `Uint8Array` for binary data. Strings use UTF-8 byte order.
 - Comparisons exclude nulls and NaN, including for `neq`. Both signs of zero
   compare equal. Use `is-null` or `not-null` without a value to test nulls.
+- Use `in` with a `values` array for a set of possible values. Each value
+  follows the same rules as `eq`. An empty array matches no rows. Repeated
+  values do not repeat output rows.
+- Test floats and doubles with `is-nan` or `not-nan`. The latter includes
+  nulls. Combine it with `not-null` to exclude both null and NaN values.
 - Combine conditions with `and` or `or` and a nonempty `predicates` array.
   Filters accept up to 64 levels. Invalid filters raise `INVALID_ARGUMENT`.
 - The reader can skip row groups and indexed pages when statistics rule out
   a match. It checks the remaining rows individually, including when the
   writer omitted statistics. Use a range source to avoid downloading skipped
   data. Sorted columns usually give the most selective bounds.
+
+### Look up several keys
+
+```ts
+const matches = await readParquet(bytes, {
+  filter: { column: 'id', op: 'in', values: [42n, 1001n, 4096n] },
+  columns: ['message'],
+});
+```
+
+The reader sorts and deduplicates the requested keys once, then checks
+candidate rows in file order. For `eq` and `in`, a Bloom filter or a complete
+dictionary can rule out a row group even if its minimum and maximum span the
+requested keys. Missing or inconclusive indexes leave the group eligible.
 
 ## Read options
 

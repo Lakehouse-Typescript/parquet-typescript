@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import {
+  readParquet, readParquetLayout, streamParquet, writeParquet,
+} from 'parquet-typescript';
+import { encodeParquet } from '../dist/parquet/write/index.js';
+import { writeSchema } from '../dist/public-schema.js';
+
+function source(bytes) {
+  return {
+    size: bytes.length,
+    reads: [],
+    async read(start, length) {
+      this.reads.push([start, length]);
+      return bytes.subarray(start, start + length);
+    },
+  };
+}
+
+test('IN preserves file order and limits matching rows across groups', async () => {
+  const rows = Array.from({ length: 2000 }, (_, id) => ({
+    id, key: id % 7 ? 9007199254740993n + BigInt(id) : null,
+  }));
+  const bytes = writeParquet([
+    { name: 'id', type: 'int' }, { name: 'key', type: 'long' },
+  ], rows, { rowGroupSizeBytes: 512, pageRowLimit: 23 });
+  const values = [1933, 67, 1031, 51, 67, 1560].map(id => rows[id].key);
+  const filter = { op: 'and', predicates: [
+    { column: 'key', op: 'in', values },
+    { column: 'id', op: 'gt', value: 60 },
+  ] };
+  const options = {
+    filter, columns: ['id'], limit: 3n, rowGroupConcurrency: 3,
+  };
+  const expected = [{ id: 67 }, { id: 1031 }, { id: 1560 }];
+  assert.deepEqual(await readParquet(bytes, options), expected);
+  const stream = streamParquet(source(bytes), options);
+  values.length = 0;
+  assert.deepEqual(await Array.fromAsync(stream), expected);
+  assert.deepEqual(await readParquet(bytes, options), []);
+});
+
+test('IN uses scalar equality for binary, decimal and unsigned values', async () => {
+  const bytes = writeParquet([
+    { name: 'id', type: 'int' },
+    { name: 'key', type: 'binary' },
+    { name: 'price', type: 'decimal(8,2)' },
+  ], [1, 2, 3].map(id => ({
+    id, key: Uint8Array.of(id), price: id + '.00',
+  })));
+  const key = Uint8Array.of(2);
+  const stream = streamParquet(source(bytes), {
+    columns: ['id'],
+    filter: { op: 'and', predicates: [
+      { column: 'price', op: 'in', values: ['10.00', '2.0', '3.00'] },
+      { column: 'key', op: 'in', values: [key, Uint8Array.of(1)] },
+    ] },
+  });
+  key[0] = 3;
+  assert.deepEqual(await Array.fromAsync(stream), [{ id: 2 }]);
+  const unsigned = await readFile(
+    new URL('./fixtures/pyarrow-unsigned.parquet', import.meta.url),
+  );
+  assert.deepEqual(await readParquet(unsigned, {
+    filter: { op: 'in', column: 'u64', values: [18446744073709551615n, 1n] },
+    columns: ['u32'],
+  }), [{ u32: 4294967295 }]);
+});
+
+test('distinguishes NaN from null and treats signed zeros as equal', async () => {
+  const bytes = writeParquet([
+    { name: 'id', type: 'int' }, { name: 'x', type: 'double' },
+  ], [NaN, -0, 0, null, 2, NaN].map((x, id) => ({ id, x })), {
+    pageRowLimit: 1,
+  });
+  for (const [condition, ids] of [
+    [{ op: 'is-nan' }, [0, 5]],
+    [{ op: 'not-nan' }, [1, 2, 3, 4]],
+    [{ op: 'in', values: [0, -0] }, [1, 2]],
+    [{ op: 'in', values: [] }, []],
+  ]) {
+    const filter = { ...condition, column: 'x' };
+    assert.deepEqual(await readParquet(bytes, { filter, columns: ['id'] }),
+      ids.map(id => ({ id })));
+  }
+});
+
+test('rejects malformed or incompatible membership and NaN predicates', async () => {
+  const bytes = writeParquet([{ name: 'id', type: 'int' }], [{ id: 1 }]);
+  for (const values of [null, 'x', [NaN], [null], [[1]], [1, undefined]]) {
+    const filter = { column: 'id', op: 'in', values };
+    assert.throws(() => readParquet(bytes, { filter }), {
+      icebergCode: 'INVALID_ARGUMENT',
+    });
+  }
+  for (const filter of [
+    { column: 'id', op: 'in', values: [1, 'x'] },
+    { column: 'id', op: 'is-nan' },
+  ]) {
+    await assert.rejects(readParquet(bytes, { filter }), {
+      icebergCode: 'INVALID_ARGUMENT',
+    });
+  }
+});
+
+test('a dictionary or Bloom miss skips payloads inside min/max bounds', async () => {
+  const schema = writeSchema([
+    { name: 'key', type: 'string' },
+    { name: 'payload', type: 'binary' },
+  ]);
+  const rows = Array.from({ length: 500 }, (_, id) => ({
+    key: id % 2 ? 'alpha' : 'zulu',
+    payload: new Uint8Array(1024).fill(id),
+  }));
+  for (const bloom of [false, true]) {
+    const bytes = encodeParquet(schema, rows, {
+      'write.parquet.compression-codec': 'uncompressed',
+      'write.parquet.bloom-filter-enabled.column.key': String(bloom),
+      'write.parquet.bloom-filter-max-bytes': '1024',
+    });
+    const { metadata } = await readParquetLayout(bytes);
+    const key = metadata.row_groups[0].columns[0].meta_data;
+    const index = bloom ? key.bloom_filter_offset : key.dictionary_page_offset;
+    assert.equal(typeof index, 'bigint');
+    for (const condition of [
+      { op: 'in', values: ['bravo', 'mike'] }, { op: 'eq', value: 'mike' },
+    ]) {
+      const file = source(bytes);
+      const filter = { ...condition, column: 'key' };
+      assert.deepEqual(await readParquet(file, { filter }), []);
+      assert.ok(file.reads.some(([start]) => start === Number(index)));
+      assert.ok(file.reads.every(([start]) =>
+        start < Number(key.data_page_offset) ||
+        start >= Number(key.data_page_offset + key.total_compressed_size)));
+    }
+    const hit = { op: 'in', column: 'key', values: ['bravo', 'alpha'] };
+    const options = { columns: ['key'], filter: hit, limit: 2 };
+    assert.deepEqual(await readParquet(bytes, options),
+      [{ key: 'alpha' }, { key: 'alpha' }]);
+  }
+});

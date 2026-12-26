@@ -8,7 +8,10 @@
 ## Read selected data
 
 - [Filter rows](docs/api.md#filter-rows-before-reading-the-result) with
-  comparisons and null checks. Skip row groups and pages using statistics.
+  comparisons, set membership, null checks and NaN checks.
+- Skip irrelevant row groups and pages using statistics. For equality and
+  [key lookups](docs/api.md#look-up-several-keys), use Bloom filters and
+  complete dictionaries when available.
 - Project only the columns an application needs and set a row limit.
 - Collect the result or iterate rows incrementally with `streamParquet`.
 

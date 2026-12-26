@@ -33,7 +33,8 @@ if (rows.length !== 1 || rows[0].id !== 9007199254740993n ||
 const selected = await readParquet(bytes, {
   columns: ['value'],
   filter: { op: 'and', predicates: [
-    { column: 'id', op: 'eq', value: 9007199254740993n },
+    { column: 'id', op: 'in', values: [4n, 9007199254740993n] },
+    { column: 'value', op: 'not-nan' },
     { column: 'value', op: 'not-null' },
   ] },
 });

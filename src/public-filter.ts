@@ -87,7 +87,8 @@ function comparison(
       switch (op) {
         case 'eq':
           return (lower === undefined || order(lower) <= 0) &&
-            (upper === undefined || order(upper) >= 0);
+            (upper === undefined || order(upper) >= 0) &&
+            metrics.mightContain?.(id, type, target) !== false;
         case 'neq':
           return lower === undefined || upper === undefined ||
             order(lower) !== 0 || order(upper) !== 0;
@@ -102,6 +103,75 @@ function comparison(
   };
 }
 
+// Sort once so both exact lookups and page pruning can start with a
+// binary search. Use the same ordering as eq, including binary and decimals.
+function membership(
+  { id, name }: Field, type: Primitive, values: readonly Literal[],
+): BoundFilter {
+  const sorted = values.map(value => literal(type, value))
+    .sort((a, b) => compare(type, a, b));
+  const targets = sorted.filter((value, index) => {
+    const previous = sorted[index - 1];
+    return previous === undefined || compare(type, previous, value) !== 0;
+  });
+  function lowerBound(input: unknown) {
+    let start = 0;
+    let end = targets.length;
+    while (start < end) {
+      const mid = Math.floor((start + end) / 2);
+      const target = targets[mid];
+      if (target !== undefined && compare(type, input, target) > 0) {
+        start = mid + 1;
+      } else {
+        end = mid;
+      }
+    }
+    return start;
+  }
+  return {
+    matches(row) {
+      const input = row[name];
+      if (input == null || Number.isNaN(input)) {
+        return false;
+      }
+      const target = targets[lowerBound(input)];
+      return target !== undefined && compare(type, input, target) === 0;
+    },
+    mightMatch(metrics) {
+      if (!targets.length ||
+          metrics.nullCounts?.get(id) === metrics.recordCount) {
+        return false;
+      }
+      const [lo, hi] = decodeMetricBounds(
+        type, metrics.lowerBounds?.get(id), metrics.upperBounds?.get(id),
+      );
+      const start = lo === undefined ? 0 : lowerBound(lo);
+      for (let i = start; i < targets.length; i++) {
+        const value = targets[i];
+        if (value === undefined || (hi !== undefined &&
+            compare(type, hi, value) < 0)) {
+          break;
+        }
+        if (metrics.mightContain?.(id, type, value) !== false) {
+          return true;
+        }
+      }
+      return false;
+    },
+  };
+}
+
+function scalar(value: Literal): Literal {
+  if (value instanceof Uint8Array) {
+    return new Uint8Array(value);
+  }
+  if (Number.isNaN(value) ||
+      !['boolean', 'string', 'number', 'bigint'].includes(typeof value)) {
+    invalid('expected a scalar value other than null or NaN');
+  }
+  return value;
+}
+
 function checkKeys(filter: ParquetFilter, keys: string[]): void {
   for (const key of Object.keys(filter)) {
     if (!keys.includes(key)) {
@@ -111,7 +181,8 @@ function checkKeys(filter: ParquetFilter, keys: string[]): void {
 }
 
 function prepare(
-  filter: ParquetFilter, names: Set<string>, depth: number,
+  filter: ParquetFilter, names: Set<string>, equality: Set<string>,
+  depth: number,
 ): BindFilter {
   if (!filter || typeof filter !== 'object' || depth > 64) {
     invalid('expected a predicate with at most 64 levels');
@@ -124,7 +195,7 @@ function prepare(
       invalid(op + ' requires a nonempty predicates array');
     }
     const children = Array.from(predicates, child =>
-      prepare(child, names, depth + 1));
+      prepare(child, names, equality, depth + 1));
     return lookup => {
       const tests = children.map(bind => bind(lookup));
       const combine = op === 'and' ? 'every' : 'some';
@@ -139,44 +210,59 @@ function prepare(
   }
   const { column } = filter;
   names.add(column);
-  if (op === 'is-null' || op === 'not-null') {
+  if (op === 'is-null' || op === 'not-null' ||
+      op === 'is-nan' || op === 'not-nan') {
     checkKeys(filter, ['op', 'column']);
     return lookup => {
-      const { id } = lookup(column);
+      const { id, type } = lookup(column);
+      const nan = op === 'is-nan' || op === 'not-nan';
+      const positive = op === 'is-null' || op === 'is-nan';
+      if (nan && type !== 'float' && type !== 'double') {
+        invalid('expected a floating-point column: ' + column);
+      }
       return {
-        matches: row => (row[column] == null) === (op === 'is-null'),
-        mightMatch({ nullCounts, recordCount }) {
-          const nulls = nullCounts?.get(id);
-          return op === 'is-null' ? nulls !== 0n : nulls !== recordCount;
+        matches: row =>
+          (nan ? Number.isNaN(row[column]) : row[column] == null) === positive,
+        mightMatch(metrics) {
+          const counts = nan ? metrics.nanCounts : metrics.nullCounts;
+          return counts?.get(id) !== (positive ? 0n : metrics.recordCount);
         },
       };
     };
+  }
+  if (op === 'in') {
+    checkKeys(filter, ['op', 'column', 'values']);
+    if (!Array.isArray(filter.values)) {
+      invalid('in requires a values array');
+    }
+    const values = Array.from(filter.values, scalar);
+    if (values.length) {
+      equality.add(column);
+    }
+    return bindScalar(column, (field, type) => membership(field, type, values));
   }
   checkKeys(filter, ['op', 'column', 'value']);
   if (!['eq', 'neq', 'gt', 'gte', 'lt', 'lte'].includes(op) ||
       !('value' in filter)) {
     invalid('expected a comparison operator and a value');
   }
-  const { value } = filter;
-  if (value instanceof Uint8Array) {
-    return bindComparison(column, op, new Uint8Array(value));
+  if (op === 'eq') {
+    equality.add(column);
   }
-  if (Number.isNaN(value) ||
-      !['boolean', 'string', 'number', 'bigint'].includes(typeof value)) {
-    invalid('expected a scalar value other than null or NaN');
-  }
-  return bindComparison(column, op, value);
+  const value = scalar(filter.value);
+  return bindScalar(column, (field, type) =>
+    comparison(field, type, op, value));
 }
 
-function bindComparison(
-  column: string, op: Comparison['op'], value: Literal,
+function bindScalar(
+  column: string, bind: (field: Field, type: Primitive) => BoundFilter,
 ): BindFilter {
   return lookup => {
     const field = lookup(column);
     if (typeof field.type !== 'string') {
       invalid('expected a scalar column: ' + column);
     }
-    return comparison(field, field.type, op, value);
+    return bind(field, field.type);
   };
 }
 
@@ -185,12 +271,14 @@ export function prepareFilter(
   filter: ParquetFilter, columns: readonly string[] | undefined,
 ) {
   const names = new Set<string>();
-  const bind = prepare(filter, names, 1);
+  const equality = new Set<string>();
+  const bind = prepare(filter, names, equality, 1);
   const output = columns && [...columns];
   const selected = output && [...new Set([...output, ...names])];
   const template = output && selected?.length !== output.length
     ? rowTemplate(output) : undefined;
   const fieldIds = new Set<number>();
+  const bloomFieldIds = new Set<number>();
   let bound: BoundFilter;
   return {
     columns: selected,
@@ -202,11 +290,15 @@ export function prepareFilter(
           invalid('unknown column: ' + name);
         }
         fieldIds.add(field.id);
+        if (equality.has(name)) {
+          bloomFieldIds.add(field.id);
+        }
         return field;
       });
     },
     pruning: {
       fieldIds,
+      ...(equality.size && { bloomFieldIds }),
       mightMatch: (metrics: PredicateMetrics) => bound.mightMatch(metrics),
       onSkip() {},
     },

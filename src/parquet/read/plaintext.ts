@@ -191,7 +191,10 @@ function createPlaintextReader({
       }
     }
     const pruning = options.parquetPruning;
-    const needsMembership = pruning?.bloomFieldIds?.size;
+    // A schema resolver can populate the equality field IDs only after
+    // opening the footer and constructing the physical schema tree.
+    const needsMembership = pruning?.bloomFieldIds &&
+      (pruning.bloomFieldIds.size > 0 || options.resolveSchema !== undefined);
     const batchOptions = {
       streamRowGroups: true,
       bufferSmallGroups,
