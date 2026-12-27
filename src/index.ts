@@ -127,12 +127,24 @@ export interface ParquetReadRangeSource {
 export type ParquetInput = Uint8Array | RangeFile | ParquetReadRangeSource;
 
 function asRangeFile(input: ParquetInput): RangeFile {
-  if ('read' in input) {return input;}
-  if ('readRange' in input) {
+  if ('read' in input || 'readRange' in input) {
+    const size = input.size;
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new IcebergError('INVALID_ARGUMENT', 'Invalid Parquet source size');
+    }
     return {
-      size: input.size,
+      size,
       async read(offset, length, signal) {
-        return input.readRange(offset, length, signal);
+        const bytes = 'read' in input
+          ? await input.read(offset, length, signal)
+          : await input.readRange(offset, length, signal);
+        if (!(bytes instanceof Uint8Array) || bytes.byteLength !== length) {
+          throw new IcebergError(
+            'INVALID_RESPONSE',
+            `Expected ${length} bytes from Parquet source at ${offset}`,
+          );
+        }
+        return bytes;
       },
     };
   }

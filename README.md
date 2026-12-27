@@ -131,6 +131,17 @@ npm run build
 npm test
 ```
 
+### Validate a range adapter
+
+Use the same source for metadata, layout, row and stream reads. Each request
+expects exactly the requested byte count. A short or oversized response
+reports `INVALID_RESPONSE` at the storage boundary.
+
+```sh
+npm run build
+node --test test/public-metadata.test.mjs
+```
+
 ## License
 
 [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES)

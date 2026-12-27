@@ -94,3 +94,51 @@ test('an existing range file keeps its read method', async () => {
   };
   assert.deepEqual(await readParquet(source), [{ id: 2n }]);
 });
+
+test('cancellation takes precedence over a transport error', async () => {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const reason = new Error('stop preview');
+  const source = {
+    size: 1024,
+    async readRange() {
+      controller.abort(reason);
+      throw new Error('socket closed');
+    },
+  };
+  await assert.rejects(
+    readParquetMetadata(source, { signal }), error => error === reason,
+  );
+});
+
+test('all readers check the exact byte count from a range source', async () => {
+  const bytes = writeParquet(
+    [{ name: 'id', type: 'int', required: true }], [{ id: 1 }],
+  );
+  for (const read of [readParquetMetadata, readParquetLayout, readParquet,
+    input => Array.fromAsync(streamParquet(input))]) {
+    for (const method of ['read', 'readRange']) {
+      for (const delta of [-1, 1]) {
+        const source = {
+          size: bytes.length,
+          async [method](offset, length) {
+            const result = new Uint8Array(length + delta);
+            const end = offset + Math.min(length, result.length);
+            result.set(bytes.subarray(offset, end));
+            return result;
+          },
+        };
+        await assert.rejects(read(source), { icebergCode: 'INVALID_RESPONSE' });
+      }
+    }
+  }
+});
+
+test('invalid source sizes fail before the first request', async () => {
+  for (const size of [NaN, -1, 12.5, 2 ** 53]) {
+    const source = { size, readRange: assert.fail };
+    await assert.rejects(readParquetMetadata(source), {
+      icebergCode: 'INVALID_ARGUMENT',
+    });
+  }
+});
