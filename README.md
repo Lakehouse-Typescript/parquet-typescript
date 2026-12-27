@@ -26,14 +26,13 @@ Node.js 22.15+ · [`parquet-typescript` on npm][lh-pkg] · [Ecosystem][lh-hub]
 
 Install [parquet-typescript from npm][npm-package].
 
-[npm-package]: https://www.npmjs.com/package/parquet-typescript
-
 ```sh
 npm install parquet-typescript
 ```
 
 Save this as `example.mjs` in your app. It writes two rows to Parquet bytes in
-memory, then reads only the `message` column.
+memory, then reads only the `message` column. Selecting columns at read time
+lets the reader skip decoding `id`.
 
 ```js
 import { readParquet, writeParquet } from 'parquet-typescript';
@@ -50,7 +49,7 @@ const bytes = writeParquet(schema, [
 ]);
 
 const rows = await readParquet(bytes, { columns: ['message'] });
-console.log(rows.map((row) => row.message).join('\n'));
+for (const row of rows) console.log(row.message);
 ```
 
 Run `node example.mjs`. You should see `started` and `finished` on separate
