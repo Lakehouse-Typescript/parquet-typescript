@@ -53,6 +53,53 @@ test('reads only matching payload pages when every key page spans the target', a
   assert.ok(miss.fetched < bytes.length / 16);
 });
 
+test('checks compound filters before fetching wide payload pages', async () => {
+  const rows = Array.from({ length: 4096 }, (_, id) => ({
+    key: id === 1703 || id === 3526 ? 1 : id % 2 * 4,
+    region: id % 2,
+    payload: new Uint8Array(1024).fill(id % 251),
+  }));
+  const bytes = writeParquet([
+    { name: 'key', type: 'int', required: true },
+    { name: 'region', type: 'int', required: true },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 128,
+    columnEncodings: { key: 'plain', region: 'plain', payload: 'plain' },
+  });
+  const points = { op: 'or', predicates: [
+    { column: 'key', op: 'eq', value: 2 },
+    { column: 'key', op: 'in', values: [1, 3] },
+  ] };
+  const interval = { op: 'and', predicates: [
+    { column: 'key', op: 'gt', value: 0 },
+    { column: 'key', op: 'lt', value: 4 },
+  ] };
+  for (const filter of [points, interval]) {
+    const file = countedFile(bytes);
+    const options = { columns: ['payload'], filter };
+    assert.deepEqual(await readParquet(file, options),
+      [1703, 3526].map(id => ({ payload: rows[id].payload })));
+    assert.ok(file.fetched < bytes.length / 4, 'read ' + file.fetched);
+  }
+
+  // The first key match fails the other condition. Apply the limit last.
+  const region = { column: 'region', op: 'lt', value: 1 };
+  const file = countedFile(bytes);
+  const result = streamParquet(file, {
+    columns: ['payload'], limit: 1,
+    filter: { op: 'and', predicates: [region, points] },
+  });
+  assert.deepEqual(await Array.fromAsync(result),
+    [{ payload: rows[3526].payload }]);
+  assert.ok(file.fetched < bytes.length / 4, 'read ' + file.fetched);
+
+  // Either branch can qualify a row. Neither key alone is mandatory here.
+  const mixed = { op: 'or', predicates: [points, region] };
+  assert.deepEqual(await readParquet(bytes, { filter: mixed }),
+    rows.filter(row => row.key === 1 || row.region === 0));
+});
+
 test('projects matching rows in order across groups and uneven page boundaries', async () => {
   const schema = [
     { name: 'id', type: 'long', required: true },

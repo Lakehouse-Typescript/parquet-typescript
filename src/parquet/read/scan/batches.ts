@@ -246,8 +246,8 @@ async function* readParquetGroups(
 
 // Check the key first when page bounds alone cannot prune a wide group.
 function selectiveFilter(projection: ParquetReadProjection, schema: Schema) {
-  const filter = projection.parquetPruning?.columnFilter;
-  if (projection.parquetFilter || !filter?.equality ||
+  const filter = projection.parquetPruning?.pageFilter;
+  if (projection.parquetFilter || !filter ||
       schema.fields.some(field => typeof field.type !== 'string')) {
     return projection.parquetFilter;
   }

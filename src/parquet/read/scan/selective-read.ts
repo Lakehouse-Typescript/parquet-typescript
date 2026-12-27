@@ -1,5 +1,5 @@
 import type {
-  ParquetColumnFilter, ParquetReadProjection,
+  ParquetReadProjection, ParquetValueFilter,
 } from '../../../io/read-projection.js';
 import type { ParquetGroupRetention } from './group-retention.js';
 import { readAheadBufferBudget } from '../../../io/read-ahead-budget.js';
@@ -32,7 +32,7 @@ import {
 } from '../row-projection.js';
 
 type ParquetFilter = NonNullable<ParquetReadProjection['parquetFilter']> |
-  ParquetColumnFilter;
+  ParquetValueFilter;
 
 function scalarMatcher(filter: ParquetFilter) {
   if ('matchesValue' in filter) {

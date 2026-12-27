@@ -1,6 +1,6 @@
 import { IcebergError } from './errors.js';
 import type {
-  ParquetColumnFilter, ParquetReadProjection,
+  ParquetReadProjection, ParquetValueFilter,
 } from './io/read-projection.js';
 import type { ParquetFilter } from './filter-types.js';
 import type { Field, Primitive, Schema } from './metadata/types.js';
@@ -16,7 +16,8 @@ type Comparison = Extract<ParquetFilter, { value: unknown }>;
 type Literal = Comparison['value'];
 
 interface BoundFilter {
-  scalar?: Pick<ParquetColumnFilter, 'field' | 'matchesValue'>;
+  scalar?: ParquetValueFilter;
+  pageFilter?: ParquetValueFilter;
   matches(row: Row): boolean;
   mightMatch(metrics: PredicateMetrics): boolean;
 }
@@ -86,8 +87,10 @@ function comparison(
     ? (input: unknown) => input === target
     : (input: unknown) => input != null && !Number.isNaN(input) &&
       matchesOrder(op, order(input));
+  const scalar = { field, matchesValue };
   return {
-    scalar: { field, matchesValue },
+    scalar,
+    ...(op === 'eq' && { pageFilter: scalar }),
     matches: row => matchesValue(row[name]),
     mightMatch(metrics) {
       if (metrics.nullCounts?.get(id) === metrics.recordCount) {
@@ -154,8 +157,10 @@ function membership(
     const target = targets[lowerBound(input)];
     return target !== undefined && compare(type, input, target) === 0;
   }
+  const scalar = { field, matchesValue };
   return {
-    scalar: { field, matchesValue },
+    scalar,
+    pageFilter: scalar,
     matches: row => matchesValue(row[name]),
     mightMatch(metrics) {
       if (!targets.length ||
@@ -200,6 +205,39 @@ function checkKeys(filter: ParquetFilter, keys: string[]): void {
   }
 }
 
+function combineFilters(op: 'and' | 'or', tests: BoundFilter[]): BoundFilter {
+  const combine = op === 'and' ? 'every' : 'some';
+  const mightMatch = (metrics: PredicateMetrics) =>
+    tests[combine](test => test.mightMatch(metrics));
+  const field = tests[0]?.scalar?.field;
+  if (field && tests.every(test => test.scalar?.field === field)) {
+    const matchers = tests.map(test => test.scalar!.matchesValue);
+    const all = op === 'and';
+    const matchesValue = (value: unknown) => {
+      for (const matches of matchers) {
+        if (matches(value) !== all) {
+          return !all;
+        }
+      }
+      return all;
+    };
+    const scalar = { field, matchesValue };
+    return {
+      scalar, pageFilter: scalar, mightMatch,
+      matches: row => matchesValue(row[field.name]),
+    };
+  }
+  // A single conjunct can rule out rows, but cannot accept them. For a
+  // mixed-column OR no individual branch is required to match.
+  const pageFilter = op === 'and' && tests.find(test => test.pageFilter)
+    ?.pageFilter;
+  return {
+    ...(pageFilter && { pageFilter }),
+    mightMatch,
+    matches: row => tests[combine](test => test.matches(row)),
+  };
+}
+
 function prepare(
   filter: ParquetFilter, names: Set<string>, equality: Set<string>,
   depth: number,
@@ -216,14 +254,7 @@ function prepare(
     }
     const children = Array.from(predicates, child =>
       prepare(child, names, equality, depth + 1));
-    return lookup => {
-      const tests = children.map(bind => bind(lookup));
-      const combine = op === 'and' ? 'every' : 'some';
-      return {
-        matches: row => tests[combine](test => test.matches(row)),
-        mightMatch: metrics => tests[combine](test => test.mightMatch(metrics)),
-      };
-    };
+    return lookup => combineFilters(op, children.map(bind => bind(lookup)));
   }
   if (!('column' in filter) || typeof filter.column !== 'string') {
     invalid('expected a column name');
@@ -324,13 +355,13 @@ export function prepareFilter(
         }
         return field;
       });
-      // Point lookups can reject most rows. For other predicates, keep the
-      // regular row appender unless we can also avoid a second projection.
-      if (bound.scalar && (equality.size || template)) {
+      if (bound.pageFilter) {
+        pruning.pageFilter = bound.pageFilter;
+      }
+      if (bound.scalar && (bound.pageFilter || template)) {
         pruning.columnFilter = {
           ...bound.scalar,
           outputCount: output?.length ?? schema.fields.length,
-          equality: equality.size > 0,
         };
       }
     },

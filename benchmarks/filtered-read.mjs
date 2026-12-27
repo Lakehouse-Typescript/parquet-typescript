@@ -69,6 +69,18 @@ for (const [value, matches] of [[1, 1], [2, 0], [4, 4095]]) {
     columns: ['payload'], filter: { column: 'key', op: 'eq', value },
   }, matches);
 }
+await measure('binary key disjunction', payload, {
+  columns: ['payload'], filter: { op: 'or', predicates: [
+    { column: 'key', op: 'eq', value: 1 },
+    { column: 'key', op: 'eq', value: 2 },
+  ] },
+}, 1);
+await measure('binary key interval', payload, {
+  columns: ['payload'], filter: { op: 'and', predicates: [
+    { column: 'key', op: 'gt', value: 0 },
+    { column: 'key', op: 'lt', value: 4 },
+  ] },
+}, 1);
 
 const columns = Array.from({ length: 16 }, (_, i) => 'c' + i);
 function wideFile() {

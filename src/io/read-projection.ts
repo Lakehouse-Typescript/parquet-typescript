@@ -63,16 +63,20 @@ interface SchemaProjection<Limits> extends SchemaResolution, FileLayoutOptions {
   readLimits?: Limits;
 }
 
-export interface ParquetColumnFilter {
+export interface ParquetValueFilter {
   field: Field;
   matchesValue(value: unknown): boolean;
+}
+
+export interface ParquetColumnFilter extends ParquetValueFilter {
   outputCount: number;
-  equality: boolean;
 }
 
 interface ParquetPruningOptions {
   parquetPruning?: ReadPruning & {
-    /** Available after resolving the file schema for a single predicate. */
+    /** A necessary condition for choosing which payload pages to read. */
+    pageFilter?: ParquetValueFilter;
+    /** The complete predicate when one column determines the result. */
     columnFilter?: ParquetColumnFilter;
     allMatch?(metrics: PredicateMetrics): boolean;
   };
