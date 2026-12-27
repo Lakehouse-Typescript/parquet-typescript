@@ -4,6 +4,7 @@ import {
   decodeParquetFileRows,
 } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
+import { parquetFooterReadWindow } from './parquet/read/opening-range.js';
 import type { ParquetFilter } from './filter-types.js';
 import { prepareFilter } from './public-filter.js';
 import { FlatParquetRows } from './parquet/write/flat-rows.js';
@@ -93,8 +94,8 @@ function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
     ...(filter && {
       parquetPruning: filter.pruning,
       selectRow: filter.selectRow,
-      parquetFooterWindow: 8,
     }),
+    ...((filter || columns?.length === 0) && { parquetFooterWindow: 8 }),
     ...(limit !== undefined && { limit }),
     ...(signal && { parquetReadSignal: signal }),
     ...(readLimits && { readLimits }),
@@ -192,9 +193,12 @@ async function readFileMetadata(
     asRangeFile(input),
     readLimits?.inFlightReadBytes,
   );
+  const window = parquetFooterReadWindow(
+    ranges.size, footerWindow, readLimits?.inFlightReadBytes,
+  );
   const { metadata } = await readParquetFooter(
     withRangeReadSignal(bufferRangeFile(ranges), signal),
-    undefined, footerWindow, true, false, readLimits?.parquetFooterBytes,
+    undefined, window, true, false, readLimits?.parquetFooterBytes,
   );
   signal?.throwIfAborted();
   return metadata;

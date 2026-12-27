@@ -5,13 +5,25 @@ import { smallParquetRangeBytes } from '../../io/read-projection.js';
 
 export const parquetFooterReadBytes = 4096;
 
+export function parquetFooterReadWindow(
+  size: number, requested = parquetFooterReadBytes, budget = Infinity,
+): number {
+  if (size <= budget) {
+    return requested;
+  }
+  // Leave room for the concurrent header, but always request the full trailer.
+  return Math.min(requested, Math.max(8, budget - 4));
+}
+
 export function parquetFooterOpening(
   size: number, options: ParquetReadProjection,
 ): { window: number; mergeLeading: boolean } {
   const requested = options.parquetFooterWindow ??
     (options.parquetFilePrefix === undefined
       ? undefined : smallParquetRangeBytes);
-  const window = requested ?? parquetFooterReadBytes;
+  const window = parquetFooterReadWindow(
+    size, requested, options.readLimits?.inFlightReadBytes,
+  );
   const mergeLeading =
     (options.parquetMergeLeadingRange === true ||
       (requested !== undefined && !options.readLimits)) &&

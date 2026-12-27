@@ -5,6 +5,63 @@ import {
   streamParquet, writeParquet,
 } from '../dist/index.js';
 
+function wideFile() {
+  return writeParquet([
+    { name: 'id', type: 'int' },
+    { name: 'payload', type: 'binary' },
+  ], Array.from({ length: 64 }, (_, id) => ({
+    id, payload: new Uint8Array(2048).fill(id),
+  })), {
+    compression: 'uncompressed', columnEncodings: { payload: 'plain' },
+  });
+}
+
+test('bounds speculative footer reads by the in-flight byte budget', async () => {
+  const bytes = wideFile();
+  const readLimits = { inFlightReadBytes: 1024 };
+  let outstanding = 0;
+  let peak = 0;
+  const file = {
+    size: bytes.length,
+    async readRange(offset, length) {
+      outstanding += length;
+      peak = Math.max(peak, outstanding);
+      await Promise.resolve();
+      outstanding -= length;
+      return bytes.subarray(offset, offset + length);
+    },
+  };
+  const metadata = await readParquetMetadata(file, { readLimits });
+  assert.equal(metadata.rowCount, 64n);
+  const options = { columns: ['id'], limit: 1, readLimits };
+  assert.deepEqual(await readParquet(file, options), [{ id: 0 }]);
+  assert.deepEqual(await Array.fromAsync(streamParquet(file, options)),
+    [{ id: 0 }]);
+  assert.ok(peak <= readLimits.inFlightReadBytes);
+  // The trailer and any missing footer bytes still require real reads.
+  for (const inFlightReadBytes of [7, 64]) {
+    await assert.rejects(readParquetMetadata(file, {
+      readLimits: { inFlightReadBytes },
+    }), { icebergCode: 'DATA_SIZE_LIMIT' });
+  }
+});
+
+test('empty projections read only the header, footer and trailer', async () => {
+  const bytes = wideFile();
+  const { footerBytes } = await readParquetMetadata(bytes);
+  const file = {
+    size: bytes.length,
+    async read(start, length) {
+      assert.ok(start + length <= 4 || start >= bytes.length - footerBytes - 8);
+      return bytes.subarray(start, start + length);
+    },
+  };
+  const rows = await readParquet(file, { columns: [] });
+  assert.deepEqual(rows, Array.from({ length: 64 }, () => ({})));
+  const stream = streamParquet(file, { columns: [], limit: 2 });
+  assert.deepEqual(await Array.fromAsync(stream), [{}, {}]);
+});
+
 test('byte and range inputs use the same metadata limits', async () => {
   const bytes = writeParquet(
     [{ name: 'id', type: 'long', required: true }],
