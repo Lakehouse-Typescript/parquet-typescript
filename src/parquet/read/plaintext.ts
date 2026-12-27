@@ -1,4 +1,4 @@
-import { parquetMagic } from '../format.js';
+import { hasPlainParquetMagic } from '../format.js';
 import { IcebergError } from '../../errors.js';
 import {
   combineReadSignals,
@@ -68,10 +68,7 @@ export async function* decodeParquetBatches(
   options: ParquetReadProjection = {},
 ): AsyncGenerator<RowBatch, void, unknown> {
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (
-    buffer.length < 12 ||
-    buffer.subarray(0, 4).toString('ascii') !== parquetMagic
-  ) {
+  if (buffer.length < 12 || !hasPlainParquetMagic(buffer)) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet file header');
   }
   const footerLimit = parquetFooterLimit(

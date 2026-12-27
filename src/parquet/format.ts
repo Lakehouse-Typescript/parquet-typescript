@@ -10,8 +10,8 @@ export const plainMagic: Uint8Array = magicBytes;
 export const encryptedMagic: Uint8Array = Buffer.from(encryptedParquetMagic);
 export const parquetMagicLE = magicBytes.readUInt32LE(0);
 
-export function hasPlainParquetMagic(bytes: Uint8Array): boolean {
-  return plainMagic.every((byte, index) => bytes[index] === byte);
+export function hasPlainParquetMagic(bytes: Uint8Array, offset = 0): boolean {
+  return plainMagic.every((byte, index) => bytes[offset + index] === byte);
 }
 
 function namesById<Name extends string>(

@@ -1,5 +1,5 @@
 import {
-  defaultParquetFooterBytes, parquetMagic,
+  defaultParquetFooterBytes, hasPlainParquetMagic,
 } from '../format.js';
 import {
   ColumnChunkField,
@@ -270,7 +270,7 @@ export function parquetFooterLength(
   maxFooterBytes = defaultParquetFooterBytes,
 ): number {
   if (
-    bytes.length < 8 || bytes.subarray(-4).toString('ascii') !== parquetMagic
+    bytes.length < 8 || !hasPlainParquetMagic(bytes, bytes.length - 4)
   ) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet footer magic');
   }
@@ -335,7 +335,7 @@ function compactPruningBounds(
 }
 
 export function checkParquetHeader(bytes: Buffer): void {
-  if (bytes.subarray(0, 4).toString('ascii') !== parquetMagic) {
+  if (!hasPlainParquetMagic(bytes)) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet file header');
   }
 }

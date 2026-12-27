@@ -73,6 +73,26 @@ test('layout exposes the physical schema while leaving data pages unread', async
   }
 });
 
+test('all readers compare all eight bits of the header and trailer', async () => {
+  const bytes = writeParquet(
+    [{ name: 'id', type: 'int', required: true }], [{ id: 1 }],
+  );
+  for (const position of [0, bytes.length - 1]) {
+    const altered = Uint8Array.from(bytes);
+    altered[position] ^= 0x80;
+    const file = {
+      size: bytes.length,
+      readRange: (offset, length) => altered.subarray(offset, offset + length),
+    };
+    for (const read of [readParquetMetadata, readParquetLayout, readParquet,
+      input => Array.fromAsync(streamParquet(input))]) {
+      for (const input of [altered, file]) {
+        await assert.rejects(read(input), { icebergCode: 'CORRUPT_DATA' });
+      }
+    }
+  }
+});
+
 test('readRange receives the signal from each reader', async () => {
   const rows = [{ id: 9007199254740993n }];
   const bytes = writeParquet(

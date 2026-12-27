@@ -32,6 +32,8 @@
   "imports": {
     "#package-metadata": "./package.json"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     "./errors": {
       "types": "./dist/error-catalog.d.ts",
@@ -48,7 +50,8 @@
       "types": "./dist/internal.d.ts",
       "browser": "./dist/internal.browser.js",
       "default": "./dist/internal.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

@@ -20,7 +20,7 @@ const { exports } = JSON.parse(await readFile(
   'utf8',
 ));
 const entryPoints = Object.entries(exports)
-  .filter(([name]) => name !== './internal')
+  .filter(([name, entry]) => name !== './internal' && typeof entry !== 'string')
   .map(([, { types }]) =>
     join(
       root,

@@ -17,9 +17,13 @@ Node.js 22.15+ · [`parquet-typescript` on npm][lh-pkg] · [Ecosystem][lh-hub]
 [npm-package]: https://www.npmjs.com/package/parquet-typescript
 [license-file]: LICENSE
 
-[Quick start](#quickstart) · [Features](
+[Quick start](#quickstart) ·
+[Inspect a file](#inspect-a-file-before-reading-rows) ·
+[Features][features] · [Guides](#documentation) ·
+[Development](#development) · [License](#license)
+
+[features]:
 https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md
-) · [Guides](#documentation) · [Development](#development) · [License](#license)
 
 - **Node.js 22.15 or later.** Read and write local Parquet files.
 - **Browsers and Workers.** Use the same package import with a bundler.
@@ -67,7 +71,7 @@ import { streamParquet } from 'parquet-typescript';
 
 const file = {
   size: bytes.length,
-  async read(offset, length) {
+  readRange(offset, length) {
     return bytes.subarray(offset, offset + length);
   },
 };
@@ -77,12 +81,12 @@ for await (const row of preview) {
 }
 ```
 
-All four readers accept bytes or a source with
-`{ size, readRange(offset, length, signal) }`. Use the `RangeSource` type for
-a shared reader. All file, metadata and streaming reads also accept a
-`Uint8Array` or `ArrayBuffer`. Return exactly `length`
-bytes as a `Uint8Array` or a promise for one. You can use this same adapter
-with Avro and Arrow. The existing `read(offset, length)` form also works.
+All four readers accept a `Uint8Array`, an `ArrayBuffer` or a `RangeSource`
+like `file` above. The same adapter works with Arrow IPC and Avro files.
+Start at a zero-based byte offset and return exactly `length` bytes as a
+`Uint8Array` or a promise for one. For remote reads, forward the optional
+third argument, `signal`, to the storage client. Parquet also accepts
+`read(offset, length)` and uses it when both methods are present.
 
 ## Inspect a file before reading rows
 

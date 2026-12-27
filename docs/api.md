@@ -58,20 +58,20 @@ as `signal` to stop writing. Package errors are available as `ParquetError`.
 
 ## Read rows one at a time
 
-Use `streamParquet` to process rows as they arrive instead of storing every
-row in an array. It takes a `RangeFile`: an object with the file size and a
-function that reads a requested byte range. The function receives a starting
-byte offset and a length. Return exactly that many bytes, or throw an error.
+Use `streamParquet` to process rows as they arrive. A `RangeSource` supplies
+the file size and a function that reads a requested byte range. The function
+receives a starting byte offset and a length. Return exactly that many bytes,
+or throw an error.
 
 For example, use a browser `File` or `Blob` as a source.
 
 ```ts
-import { streamParquet, type RangeFile } from 'parquet-typescript';
+import { streamParquet, type RangeSource } from 'parquet-typescript';
 
 async function showIds(file: Blob) {
-  const source: RangeFile = {
+  const source: RangeSource = {
     size: file.size,
-    async read(offset, length, signal) {
+    async readRange(offset, length, signal) {
       signal?.throwIfAborted();
       const part = file.slice(offset, offset + length);
       const bytes = new Uint8Array(await part.arrayBuffer());
@@ -94,15 +94,15 @@ async function showIds(file: Blob) {
 
 Call `showIds(file)` with a file selected in a browser.
 
-You can also pass a `RangeFile` to `readParquet` to collect the rows in an
+You can also pass this source to `readParquet` to collect the rows in an
 array. For an HTTP source, send a byte range request from `offset` through
 `offset + length - 1`. Pass `signal` to your HTTP request.
 
 ## Filter rows before reading the result
 
 Pass the same `filter` to `readParquet` or `streamParquet`. This query returns
-the first 20 matching messages in file order. The reader checks `id` without
-including it in the output.
+the first 20 matching messages in file order. The reader uses `id` for
+filtering and returns the `message` column.
 
 ```ts
 import { readParquet, type ParquetFilter } from 'parquet-typescript';
@@ -127,18 +127,18 @@ const messages = await readParquet(bytes, {
   `lt`, `lte`, `gt` or `gte`. Use `bigint` for large integers, strings for
   decimals and `Uint8Array` for binary data. Strings use UTF-8 byte order.
 - Comparisons exclude nulls and NaN, including for `neq`. Both signs of zero
-  compare equal. Use `is-null` or `not-null` without a value to test nulls.
+  compare equal. Use `is-null` or `not-null` on their own to test nulls.
 - Use `in` with a `values` array for a set of possible values. Each value
-  follows the same rules as `eq`. An empty array matches no rows. Repeated
-  values do not repeat output rows.
+  follows the same rules as `eq`. An empty array returns an empty result.
+  Each matching row appears once, even for repeated keys.
 - Test floats and doubles with `is-nan` or `not-nan`. The latter includes
   nulls. Combine it with `not-null` to exclude both null and NaN values.
 - Combine conditions with `and` or `or` and a nonempty `predicates` array.
   Filters accept up to 64 levels. Invalid filters raise `INVALID_ARGUMENT`.
 - The reader can skip row groups and indexed pages when statistics rule out
   a match. It checks the remaining rows individually, including when the
-  writer omitted statistics. Use a range source to avoid downloading skipped
-  data. Sorted columns usually give the most selective bounds.
+  writer omitted statistics. A range source fetches the selected data.
+  Sorted columns usually give the most selective bounds.
 
 ### Look up several keys
 
@@ -180,10 +180,10 @@ const rows = await readParquet(bytes, {
 // [{ message: 'ready' }, { message: 'sent' }]
 ```
 
-Bloom filters are off by default. They add work when writing and can
-increase file size and the number of range requests. Choose unique names
-of top-level scalar columns. Boolean, nested, geospatial and variant
-columns are unsupported. The writer sizes each filter from the distinct
+Bloom filters are opt-in. They trade additional write time, storage and
+range requests for more selective lookups. Choose unique names of top-level
+scalar columns, excluding boolean, nested, geospatial and variant types.
+The writer sizes each filter from the distinct
 hashes in that row group, up to 1 MiB per column per group. It skips
 all-null chunks.
 
