@@ -100,6 +100,51 @@ test('checks compound filters before fetching wide payload pages', async () => {
     rows.filter(row => row.key === 1 || row.region === 0));
 });
 
+test('prunes OR branches by a shared key and rechecks each branch before limit', async () => {
+  const rows = Array.from({ length: 4096 }, (_, id) => ({
+    key: id % 2 * 4, region: id % 2,
+    payload: new Uint8Array(1024).fill(id % 251),
+  }));
+  // Every page spans both keys. The first two hits have the wrong region.
+  rows[303].key = 1;
+  rows[512].key = 3;
+  rows[1703].key = 3;
+  rows[3526].key = 1;
+  const bytes = writeParquet([
+    { name: 'key', type: 'int', required: true },
+    { name: 'region', type: 'int', required: true },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 128,
+    columnEncodings: { key: 'plain', region: 'plain', payload: 'plain' },
+  });
+  const first = { op: 'and', predicates: [
+    { column: 'key', op: 'eq', value: 1 },
+    { column: 'region', op: 'lt', value: 1 },
+  ] };
+  const second = { op: 'and', predicates: [
+    { column: 'region', op: 'gt', value: 0 },
+    { column: 'key', op: 'in', values: [2, 3] },
+  ] };
+  const filter = { op: 'or', predicates: [first, second] };
+  const options = { columns: ['payload'], filter };
+  const expected = [1703, 3526].map(id => ({ payload: rows[id].payload }));
+  const file = countedFile(bytes);
+  assert.deepEqual(await readParquet(file, options), expected);
+  assert.ok(file.fetched < bytes.length / 4, 'read ' + file.fetched);
+  const stream = countedFile(bytes);
+  const result = streamParquet(stream, { ...options, limit: 1 });
+  assert.deepEqual(await Array.fromAsync(result), [expected[0]]);
+  assert.ok(stream.fetched < bytes.length / 4, 'read ' + stream.fetched);
+
+  // A branch with a different key can also match outside the chosen pages.
+  const other = { column: 'region', op: 'eq', value: 1 };
+  const mixed = { op: 'or', predicates: [first, other] };
+  assert.deepEqual(await readParquet(bytes, {
+    columns: ['payload'], filter: mixed, limit: 1,
+  }), [{ payload: rows[1].payload }]);
+});
+
 test('projects matching rows in order across groups and uneven page boundaries', async () => {
   const schema = [
     { name: 'id', type: 'long', required: true },

@@ -205,32 +205,49 @@ function checkKeys(filter: ParquetFilter, keys: string[]): void {
   }
 }
 
+function combineValues(
+  op: 'and' | 'or', filters: (ParquetValueFilter | undefined)[],
+): ParquetValueFilter | undefined {
+  const field = filters[0]?.field;
+  if (!field) {
+    return;
+  }
+  const matchers: ParquetValueFilter['matchesValue'][] = [];
+  for (const filter of filters) {
+    if (filter?.field !== field) {
+      return;
+    }
+    matchers.push(filter.matchesValue);
+  }
+  const all = op === 'and';
+  const matchesValue = (value: unknown) => {
+    for (const matches of matchers) {
+      if (matches(value) !== all) {
+        return !all;
+      }
+    }
+    return all;
+  };
+  return { field, matchesValue };
+}
+
 function combineFilters(op: 'and' | 'or', tests: BoundFilter[]): BoundFilter {
   const combine = op === 'and' ? 'every' : 'some';
   const mightMatch = (metrics: PredicateMetrics) =>
     tests[combine](test => test.mightMatch(metrics));
-  const field = tests[0]?.scalar?.field;
-  if (field && tests.every(test => test.scalar?.field === field)) {
-    const matchers = tests.map(test => test.scalar!.matchesValue);
-    const all = op === 'and';
-    const matchesValue = (value: unknown) => {
-      for (const matches of matchers) {
-        if (matches(value) !== all) {
-          return !all;
-        }
-      }
-      return all;
-    };
-    const scalar = { field, matchesValue };
+  const scalar = combineValues(op, tests.map(test => test.scalar));
+  if (scalar) {
     return {
       scalar, pageFilter: scalar, mightMatch,
-      matches: row => matchesValue(row[field.name]),
+      matches: row => scalar.matchesValue(row[scalar.field.name]),
     };
   }
-  // A single conjunct can rule out rows, but cannot accept them. For a
-  // mixed-column OR no individual branch is required to match.
-  const pageFilter = op === 'and' && tests.find(test => test.pageFilter)
-    ?.pageFilter;
+  // One necessary condition can narrow an AND. For OR, every branch
+  // must supply a condition on the same column. In both cases a key hit
+  // is only a candidate, so keep checking the whole predicate on rows.
+  const pageFilter = op === 'and'
+    ? tests.find(test => test.pageFilter)?.pageFilter
+    : combineValues(op, tests.map(test => test.pageFilter));
   return {
     ...(pageFilter && { pageFilter }),
     mightMatch,

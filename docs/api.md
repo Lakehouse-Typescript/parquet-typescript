@@ -158,8 +158,9 @@ For wide rows, the reader can check a single column first and fetch only
 the payload pages that contain matches. This also works for conditions on
 the same column joined by `and` or `or`, such as a range on `id`. When an
 `and` filter involves several columns, the reader can use a key lookup to
-skip pages. It still checks every remaining condition before counting a
-row toward the limit.
+skip pages. An `or` of multiple conditions can also skip pages if every
+branch uses the same key, even when the other conditions differ. The reader
+checks the full filter before counting a row toward the limit.
 
 ### Write Bloom filters for key lookups
 
