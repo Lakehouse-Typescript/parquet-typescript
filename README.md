@@ -76,7 +76,9 @@ for await (const row of preview) {
 ```
 
 All four readers accept bytes or a source with
-`{ size, readRange(offset, length, signal) }`. Return exactly `length`
+`{ size, readRange(offset, length, signal) }`. Use the `RangeSource` type for
+a shared reader. All file, metadata and streaming reads also accept a
+`Uint8Array` or `ArrayBuffer`. Return exactly `length`
 bytes as a `Uint8Array` or a promise for one. You can use this same adapter
 with Avro and Arrow. The existing `read(offset, length)` form also works.
 
@@ -120,6 +122,13 @@ Open-source data infrastructure libraries for TypeScript and JavaScript.
   — Parquet files.
 - [avro-type](https://www.npmjs.com/package/avro-type)
   — Avro files and serialization.
+
+## Narrow caught errors
+
+Import `isParquetError` from `parquet-typescript` or
+`parquet-typescript/errors`. `isParquetError(error, 'CORRUPT_DATA')` narrows
+`error.icebergCode` to `'CORRUPT_DATA'`. Pass several values to match any of
+them, or just `error` to match the class.
 
 ## Development
 

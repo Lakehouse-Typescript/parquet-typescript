@@ -13,3 +13,4 @@ export {
   ParquetDataSizeLimitError,
   ParquetEncryptionSizeError,
 } from './error-definitions.js';
+export { isParquetError } from './errors.js';

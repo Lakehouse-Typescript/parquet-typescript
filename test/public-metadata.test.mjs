@@ -142,3 +142,15 @@ test('invalid source sizes fail before the first request', async () => {
     });
   }
 });
+
+test('one ArrayBuffer works for metadata, layout, collected and streamed reads', async () => {
+  const rows = [{ id: 9007199254740993n }];
+  const schema = [{ name: 'id', type: 'long', required: true }];
+  const bytes = writeParquet(schema, rows);
+  const input = Uint8Array.from(bytes).buffer;
+  assert.equal((await readParquetMetadata(input)).rowCount, 1n);
+  const layout = await readParquetLayout(bytes);
+  assert.deepEqual(await readParquetLayout(input), layout);
+  assert.deepEqual(await readParquet(input), rows);
+  assert.deepEqual(await Array.fromAsync(streamParquet(input)), rows);
+});

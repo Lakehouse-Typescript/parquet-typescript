@@ -124,7 +124,9 @@ export interface ParquetReadRangeSource {
   ): Uint8Array | Promise<Uint8Array>;
 }
 
-export type ParquetInput = Uint8Array | RangeFile | ParquetReadRangeSource;
+export type RangeSource = ParquetReadRangeSource;
+export type ParquetInput =
+  | Uint8Array | ArrayBuffer | RangeFile | ParquetReadRangeSource;
 
 function asRangeFile(input: ParquetInput): RangeFile {
   if ('read' in input || 'readRange' in input) {
@@ -148,10 +150,11 @@ function asRangeFile(input: ParquetInput): RangeFile {
       },
     };
   }
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   return {
-    size: input.byteLength,
+    size: bytes.byteLength,
     async read(offset: number, length: number) {
-      return input.subarray(offset, offset + length);
+      return bytes.subarray(offset, offset + length);
     },
   };
 }
@@ -365,3 +368,4 @@ export async function* writeParquetStream(
   }
   yield encoder.finish().bytes;
 }
+export { isParquetError } from './errors.js';

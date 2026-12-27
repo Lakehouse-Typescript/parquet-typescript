@@ -111,3 +111,22 @@ export function missingDependency(
   }
   return error;
 }
+
+/** Match ParquetError and optionally narrow its icebergCode. */
+export function isParquetError<
+  Value extends ParquetError['icebergCode'],
+>(
+  error: unknown, code: Value, ...others: Value[]
+): error is ParquetError & { readonly icebergCode: Value };
+export function isParquetError(
+  error: unknown, ...codes: ParquetError['icebergCode'][]
+): error is ParquetError;
+export function isParquetError(
+  error: unknown, ...codes: ParquetError['icebergCode'][]
+): error is ParquetError {
+  if (!(error instanceof ParquetError)) {
+    return false;
+  }
+  const failure: ParquetError = error;
+  return codes.length === 0 || codes.includes(failure.icebergCode);
+}
