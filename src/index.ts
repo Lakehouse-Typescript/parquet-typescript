@@ -116,13 +116,32 @@ function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
   };
 }
 
-function asRangeFile(input: Uint8Array | RangeFile): RangeFile {
-  return input instanceof Uint8Array ? {
+/** A length-based source shared by the file, metadata and streaming readers. */
+export interface ParquetReadRangeSource {
+  readonly size: number;
+  readRange(
+    offset: number, length: number, signal?: AbortSignal,
+  ): Uint8Array | Promise<Uint8Array>;
+}
+
+export type ParquetInput = Uint8Array | RangeFile | ParquetReadRangeSource;
+
+function asRangeFile(input: ParquetInput): RangeFile {
+  if ('read' in input) {return input;}
+  if ('readRange' in input) {
+    return {
+      size: input.size,
+      async read(offset, length, signal) {
+        return input.readRange(offset, length, signal);
+      },
+    };
+  }
+  return {
     size: input.byteLength,
     async read(offset: number, length: number) {
       return input.subarray(offset, offset + length);
     },
-  } : input;
+  };
 }
 
 export interface ParquetMetadata {
@@ -141,7 +160,7 @@ export interface ParquetMetadataOptions {
 }
 
 async function readFileMetadata(
-  input: Uint8Array | RangeFile,
+  input: ParquetInput,
   options: ParquetMetadataOptions,
   footerWindow?: number,
 ): Promise<FileMetaData> {
@@ -167,7 +186,7 @@ export interface ParquetFileLayout {
 
 /** Read the header, length trailer and footer for schema inspection and scan planning. */
 export async function readParquetLayout(
-  input: Uint8Array | RangeFile,
+  input: ParquetInput,
   options: ParquetMetadataOptions = {},
 ): Promise<ParquetFileLayout> {
   const metadata = await readFileMetadata(input, options, 8);
@@ -177,7 +196,7 @@ export async function readParquetLayout(
 
 /** Read the file summary without decoding data pages. */
 export async function readParquetMetadata(
-  input: Uint8Array | RangeFile,
+  input: ParquetInput,
   options: ParquetMetadataOptions = {},
 ): Promise<ParquetMetadata> {
   const metadata = await readFileMetadata(input, options);
@@ -193,17 +212,19 @@ export async function readParquetMetadata(
 }
 
 export function readParquet(
-  input: Uint8Array | RangeFile,
+  input: ParquetInput,
   options: ParquetReadOptions = {},
 ): Promise<Record<string, unknown>[]> {
   return decodeParquetFileRows(asRangeFile(input), emptySchema, readOptions(options));
 }
 
 export function streamParquet(
-  file: RangeFile,
+  file: ParquetInput,
   options: ParquetReadOptions = {},
 ): AsyncIterable<Record<string, unknown>> {
-  return decodeParquetFile(file, emptySchema, readOptions(options));
+  return decodeParquetFile(
+    asRangeFile(file), emptySchema, readOptions(options),
+  );
 }
 
 function writeProperties(

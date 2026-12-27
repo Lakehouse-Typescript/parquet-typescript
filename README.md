@@ -75,6 +75,11 @@ for await (const row of preview) {
 }
 ```
 
+All four readers accept bytes or a source with
+`{ size, readRange(offset, length, signal) }`. Return exactly `length`
+bytes as a `Uint8Array` or a promise for one. You can use this same adapter
+with Avro and Arrow. The existing `read(offset, length)` form also works.
+
 ## Inspect a file before reading rows
 
 Use `readParquetLayout(file, options)` for physical schema inspection. The
