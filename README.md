@@ -56,13 +56,31 @@ Run `node example.mjs`. You should see `started` and `finished` on separate
 lines. To save the bytes to disk, follow the
 [file example](docs/api.md#read-and-write-a-local-file).
 
+To preview a larger file, append this example. `streamParquet` accepts a
+range reader and yields rows as you iterate. Here the reader serves slices
+of the existing bytes. The projection and limit return just `started`.
+
+```js
+import { streamParquet } from 'parquet-typescript';
+
+const file = {
+  size: bytes.length,
+  async read(offset, length) {
+    return bytes.subarray(offset, offset + length);
+  },
+};
+const preview = streamParquet(file, { columns: ['message'], limit: 1 });
+for await (const row of preview) {
+  console.log(row.message);
+}
+```
+
 ## Inspect a file before reading rows
 
 Use `readParquetLayout(file, options)` for physical schema inspection. The
 result exposes `tree.children` in file order and `metadata.row_groups` for scan
 planning. With a range reader it requests only the header, trailer and footer.
 It uses the same byte limits and abort signal as `readParquetMetadata`.
-
 
 `import { readParquetMetadata } from 'parquet-typescript'` and call
 `await readParquetMetadata(file, { readLimits: { parquetFooterBytes: 1048576 } })`
