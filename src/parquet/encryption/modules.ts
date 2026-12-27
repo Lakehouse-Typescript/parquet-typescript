@@ -124,7 +124,11 @@ export function trailer(length: number, magic: Uint8Array): Buffer {
   return tail;
 }
 
-export function footerStart(tail: Buffer, size: number, magic: Uint8Array): number {
+export function footerStart(
+  tail: Buffer,
+  size: number,
+  magic: Uint8Array,
+): number {
   if (tail.length !== 8 || !tail.subarray(4).equals(magic)) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet footer magic');
   }

@@ -171,7 +171,10 @@ export interface ParquetMetadata {
 
 export interface ParquetMetadataOptions {
   readonly signal?: AbortSignal;
-  readonly readLimits?: Pick<ParquetReadLimits, 'parquetFooterBytes' | 'inFlightReadBytes'>;
+  readonly readLimits?: Pick<
+    ParquetReadLimits,
+    'parquetFooterBytes' | 'inFlightReadBytes'
+  >;
 }
 
 async function readFileMetadata(
@@ -182,9 +185,13 @@ async function readFileMetadata(
   const { signal, readLimits } = options;
   signal?.throwIfAborted();
   const { readParquetFooter } = await import('./parquet/read/footer.js');
-  const { bufferRangeFile, withRangeReadSignal } = await import('./io/file-io.js');
+  const { bufferRangeFile, withRangeReadSignal } =
+    await import('./io/file-io.js');
   const { withRangeReadBudget } = await import('./io/read-budget.js');
-  const ranges = withRangeReadBudget(asRangeFile(input), readLimits?.inFlightReadBytes);
+  const ranges = withRangeReadBudget(
+    asRangeFile(input),
+    readLimits?.inFlightReadBytes,
+  );
   const { metadata } = await readParquetFooter(
     withRangeReadSignal(bufferRangeFile(ranges), signal),
     undefined, footerWindow, true, false, readLimits?.parquetFooterBytes,
@@ -193,13 +200,13 @@ async function readFileMetadata(
   return metadata;
 }
 
-/** Physical file metadata and its schema tree, without data pages or column statistics. */
+/** Physical file metadata and its schema tree. */
 export interface ParquetFileLayout {
   readonly metadata: FileMetaData;
   readonly tree: SchemaTree;
 }
 
-/** Read the header, length trailer and footer for schema inspection and scan planning. */
+/** Read the header, trailer and footer to inspect and plan a scan. */
 export async function readParquetLayout(
   input: ParquetInput,
   options: ParquetMetadataOptions = {},
@@ -218,7 +225,9 @@ export async function readParquetMetadata(
   return {
     rowCount: metadata.num_rows,
     footerBytes: metadata.metadata_length,
-    ...(metadata.created_by === undefined ? {} : { createdBy: metadata.created_by }),
+    ...(metadata.created_by === undefined
+      ? {}
+      : { createdBy: metadata.created_by }),
     rowGroups: metadata.row_groups.map(group => ({
       rowCount: group.num_rows,
       uncompressedBytes: group.total_byte_size,
@@ -230,7 +239,11 @@ export function readParquet(
   input: ParquetInput,
   options: ParquetReadOptions = {},
 ): Promise<Record<string, unknown>[]> {
-  return decodeParquetFileRows(asRangeFile(input), emptySchema, readOptions(options));
+  return decodeParquetFileRows(
+    asRangeFile(input),
+    emptySchema,
+    readOptions(options),
+  );
 }
 
 export function streamParquet(

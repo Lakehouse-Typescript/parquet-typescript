@@ -6,12 +6,24 @@ import {
 } from '../dist/index.js';
 
 test('byte and range inputs use the same metadata limits', async () => {
-  const bytes = writeParquet([{ name: 'id', type: 'long', required: true }], [{ id: 1n }, { id: 2n }]);
+  const bytes = writeParquet(
+    [{ name: 'id', type: 'long', required: true }],
+    [{ id: 1n }, { id: 2n }],
+  );
   const size = bytes.byteLength;
-  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(size - 8, true);
-  const file = { size, async read(start, count) { return bytes.subarray(start, start + count); } };
+  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
+    size - 8,
+    true,
+  );
+  const file = {
+    size,
+    async read(start, count) {
+      return bytes.subarray(start, start + count);
+    },
+  };
   for (const input of [bytes, file]) {
-    const inspect = parquetFooterBytes => readParquetMetadata(input, { readLimits: { parquetFooterBytes } });
+    const inspect = parquetFooterBytes =>
+      readParquetMetadata(input, { readLimits: { parquetFooterBytes } });
     const metadata = await inspect(length);
     assert.equal(metadata.rowCount, 2n);
     assert.equal(metadata.footerBytes, length);
@@ -19,14 +31,23 @@ test('byte and range inputs use the same metadata limits', async () => {
     for (const limit of [0, -1, 0.5, Infinity, NaN, length - 1]) {
       await assert.rejects(inspect(limit));
     }
-    await assert.rejects(readParquetMetadata(input, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+    await assert.rejects(
+      readParquetMetadata(input, { signal: AbortSignal.abort() }),
+      { name: 'AbortError' },
+    );
   }
 });
 
 test('layout exposes the physical schema while leaving data pages unread', async () => {
-  const bytes = writeParquet([{ name: 'id', type: 'long', required: true }], [{ id: 5n }]);
+  const bytes = writeParquet(
+    [{ name: 'id', type: 'long', required: true }],
+    [{ id: 5n }],
+  );
   const size = bytes.byteLength;
-  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(size - 8, true);
+  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
+    size - 8,
+    true,
+  );
   const file = {
     size,
     async read(start, count) {
@@ -35,11 +56,20 @@ test('layout exposes the physical schema while leaving data pages unread', async
     },
   };
   for (const input of [file, bytes]) {
-    const { metadata, tree } = await readParquetLayout(input, { readLimits: { parquetFooterBytes: length } });
+    const { metadata, tree } = await readParquetLayout(input, {
+      readLimits: { parquetFooterBytes: length },
+    });
     assert.equal(metadata.num_rows, 1n);
     assert.deepEqual(tree.children.map(child => child.element.name), ['id']);
-    await assert.rejects(readParquetLayout(input, { readLimits: { parquetFooterBytes: length - 1 } }));
-    await assert.rejects(readParquetLayout(input, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+    await assert.rejects(
+      readParquetLayout(input, {
+        readLimits: { parquetFooterBytes: length - 1 },
+      }),
+    );
+    await assert.rejects(
+      readParquetLayout(input, { signal: AbortSignal.abort() }),
+      { name: 'AbortError' },
+    );
   }
 });
 

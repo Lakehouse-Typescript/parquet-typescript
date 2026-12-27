@@ -5,7 +5,7 @@
 ## Inspect a file
 
 - Read the physical schema and row-group metadata before decoding rows.
-- Use a range reader to retrieve the file header, trailer and footer within a byte budget.
+- Read the file header, trailer and footer within a byte budget.
 
 ## Read selected data
 
@@ -21,7 +21,9 @@
 
 - [Write Bloom filters](docs/api.md#write-bloom-filters-for-key-lookups) for
   selected columns with either writer to speed up equality and IN lookups.
-- Write Parquet data from TypeScript or JavaScript and read local files in Node.js.
+- Write Parquet in TypeScript or JavaScript and read local files in Node.js.
 - Check the resulting row counts and row-group sizes through the metadata API.
 
-[Quickstart](README.md#quickstart) · [Inspect a file before reading rows](README.md#inspect-a-file-before-reading-rows) · [API guide](docs/api.md)
+[Quickstart](README.md#quickstart) ·
+[Inspect a file](README.md#inspect-a-file-before-reading-rows) ·
+[API guide](docs/api.md)

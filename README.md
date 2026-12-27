@@ -1,6 +1,7 @@
 # Parquet TypeScript — Apache Parquet files and streams
 
-Read, write, and stream Apache Parquet files in TypeScript and JavaScript. Select individual columns, inspect file metadata, or process rows as a stream.
+Read, write, and stream Apache Parquet files in TypeScript and JavaScript.
+Select individual columns, inspect file metadata, or process rows as a stream.
 
 [![npm version][npm-version]][npm-package]
 [![weekly downloads][npm-downloads]][npm-package]
@@ -16,8 +17,9 @@ Node.js 22.15+ · [`parquet-typescript` on npm][lh-pkg] · [Ecosystem][lh-hub]
 [npm-package]: https://www.npmjs.com/package/parquet-typescript
 [license-file]: LICENSE
 
-[Quick start](#quickstart) · [Features](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md) · [Guides](#documentation)
-· [Development](#development) · [License](#license)
+[Quick start](#quickstart) · [Features](
+https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md
+) · [Guides](#documentation) · [Development](#development) · [License](#license)
 
 - **Node.js 22.15 or later.** Read and write local Parquet files.
 - **Browsers and Workers.** Use the same package import with a bundler.
@@ -89,9 +91,16 @@ result exposes `tree.children` in file order and `metadata.row_groups` for scan
 planning. With a range reader it requests only the header, trailer and footer.
 It uses the same byte limits and abort signal as `readParquetMetadata`.
 
-`import { readParquetMetadata } from 'parquet-typescript'` and call
-`await readParquetMetadata(file, { readLimits: { parquetFooterBytes: 1048576 } })`
-with bytes or a range reader. The result reports `rowCount` as a bigint,
+To set a footer budget, pass bytes or a range reader as `file`.
+
+```js
+import { readParquetMetadata } from 'parquet-typescript';
+
+const readLimits = { parquetFooterBytes: 1048576 };
+const metadata = await readParquetMetadata(file, { readLimits });
+```
+
+The result reports `rowCount` as a bigint,
 `footerBytes` as a number and each row group's row count and uncompressed
 size. The footer budget applies to the serialized metadata. Use `limit` on
 `readParquet` or `streamParquet` to bound the rows decoded afterward.
