@@ -24,6 +24,8 @@ interface BoundFilter {
 
 type Lookup = (name: string) => Field;
 type BindFilter = (lookup: Lookup) => BoundFilter;
+type Choices = { column: string; values: Literal | Literal[] };
+type Prepared = BindFilter | Choices;
 
 function invalid(message: string): never {
   throw new IcebergError(
@@ -119,6 +121,8 @@ function comparison(
   };
 }
 
+const hashThreshold = 8;
+
 // Keep sorted targets for pruning. Hash larger lists when JS equality
 // agrees with eq, including both signs of zero. NaN literals are rejected.
 function membership(
@@ -145,7 +149,7 @@ function membership(
     }
     return start;
   }
-  const members = targets.length >= 8 && directEquality(type)
+  const members = targets.length >= hashThreshold && directEquality(type)
     ? new Set<unknown>(targets) : undefined;
   function matchesValue(input: unknown) {
     if (members) {
@@ -255,10 +259,37 @@ function combineFilters(op: 'and' | 'or', tests: BoundFilter[]): BoundFilter {
   };
 }
 
+function binder(prepared: Prepared): BindFilter {
+  if (typeof prepared === 'function') {
+    return prepared;
+  }
+  const { column, values } = prepared;
+  return bindScalar(column, (field, type) => Array.isArray(values)
+    ? membership(field, type, values)
+    : comparison(field, type, 'eq', values));
+}
+
+function prepareGroup(op: 'and' | 'or', children: Prepared[]): Prepared {
+  // A disjunction of equalities on the same column is a single IN. Keep
+  // the validated literals so nested alternatives share one lookup.
+  const first = children[0];
+  // Short ORs can test a few direct comparisons faster than a binary search.
+  if (op === 'or' && children.length >= hashThreshold &&
+      first && typeof first !== 'function' &&
+      children.every((child): child is Choices =>
+        typeof child !== 'function' && child.column === first.column)) {
+    return {
+      column: first.column, values: children.flatMap(child => child.values),
+    };
+  }
+  const bindings = children.map(binder);
+  return lookup => combineFilters(op, bindings.map(bind => bind(lookup)));
+}
+
 function prepare(
   filter: ParquetFilter, names: Set<string>, equality: Set<string>,
   depth: number,
-): BindFilter {
+): Prepared {
   if (!filter || typeof filter !== 'object' || depth > 64) {
     invalid('expected a predicate with at most 64 levels');
   }
@@ -271,7 +302,7 @@ function prepare(
     }
     const children = Array.from(predicates, child =>
       prepare(child, names, equality, depth + 1));
-    return lookup => combineFilters(op, children.map(bind => bind(lookup)));
+    return prepareGroup(op, children);
   }
   if (!('column' in filter) || typeof filter.column !== 'string') {
     invalid('expected a column name');
@@ -310,7 +341,7 @@ function prepare(
     if (values.length) {
       equality.add(column);
     }
-    return bindScalar(column, (field, type) => membership(field, type, values));
+    return { column, values };
   }
   checkKeys(filter, ['op', 'column', 'value']);
   if (!['eq', 'neq', 'gt', 'gte', 'lt', 'lte'].includes(op) ||
@@ -319,6 +350,7 @@ function prepare(
   }
   if (op === 'eq') {
     equality.add(column);
+    return { column, values: scalar(filter.value) };
   }
   const value = scalar(filter.value);
   return bindScalar(column, (field, type) =>
@@ -343,7 +375,7 @@ export function prepareFilter(
 ) {
   const names = new Set<string>();
   const equality = new Set<string>();
-  const bind = prepare(filter, names, equality, 1);
+  const bind = binder(prepare(filter, names, equality, 1));
   const output = columns && [...columns];
   const selected = output && [...new Set([...output, ...names])];
   const template = output && selected?.length !== output.length

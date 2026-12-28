@@ -106,6 +106,14 @@ const wide = wideFile();
 const filter = { column: 'key', op: 'eq', value: 67 };
 await measure('one column', wide, { columns: ['c0'], filter }, 200);
 await measure('wide equality', wide, { columns, filter }, 200);
+await measure('wide OR', wide, {
+  columns, filter: {
+    op: 'or',
+    predicates: Array.from({ length: 64 }, (_, i) => ({
+      column: 'key', op: 'eq', value: i * 2 + 995,
+    })),
+  },
+}, 600);
 await measure('wide IN', wide, {
   columns, filter: {
     column: 'key', op: 'in',

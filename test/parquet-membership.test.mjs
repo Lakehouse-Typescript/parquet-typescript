@@ -5,6 +5,7 @@ import {
   readParquet, readParquetLayout, streamParquet, writeParquet,
 } from 'parquet-typescript';
 import { encodeParquet } from '../dist/parquet/write/index.js';
+import { prepareFilter } from '../dist/public-filter.js';
 import { writeSchema } from '../dist/public-schema.js';
 
 function source(bytes) {
@@ -17,6 +18,52 @@ function source(bytes) {
     },
   };
 }
+
+test('same-column OR checks each distinct membership target once', () => {
+  const equal = value => ({ op: 'eq', column: 'key', value });
+  const choices = Array.from({ length: 64 }, (_, i) => equal(i % 16));
+  const filter = prepareFilter({ op: 'or', predicates: [
+    ...choices.slice(0, 56),
+    { op: 'or', predicates: [
+      ...choices.slice(56), equal(0),
+      { op: 'in', column: 'key', values: [0, 1, 2] },
+    ] },
+  ] });
+  filter.bind(writeSchema([{ name: 'key', type: 'int' }]));
+  let probes = 0;
+  assert.equal(filter.pruning.mightMatch({
+    recordCount: 100n,
+    mightContain() {
+      probes++;
+      return false;
+    },
+  }), false);
+  assert.equal(probes, 16);
+});
+
+test('OR preserves typed equality, validation and mixed-column fallback', async () => {
+  const bytes = writeParquet([
+    { name: 'id', type: 'int' }, { name: 'key', type: 'binary' },
+  ], [null, 1, 2].map((value, id) => ({
+    id, key: value === null ? null : Uint8Array.of(value),
+  })));
+  const eq = { op: 'eq', column: 'key', value: Uint8Array.of(1) };
+  const options = other => ({
+    columns: ['id'],
+    filter: { op: 'or', predicates: [...Array(7).fill(eq), other] },
+  });
+  const values = [Uint8Array.of(1), Uint8Array.of(2)];
+  const stream = streamParquet(bytes,
+    options({ op: 'in', column: 'key', values }));
+  values[1][0] = 9;
+  assert.deepEqual(await Array.fromAsync(stream), [{ id: 1 }, { id: 2 }]);
+  const byId = { op: 'eq', column: 'id', value: 0 };
+  assert.deepEqual(await readParquet(bytes, options(byId)),
+    [{ id: 0 }, { id: 1 }]);
+  await assert.rejects(readParquet(bytes, options({ ...eq, value: 1 })), {
+    icebergCode: 'INVALID_ARGUMENT',
+  });
+});
 
 test('IN preserves file order and limits matching rows across groups', async () => {
   const rows = Array.from({ length: 2000 }, (_, id) => ({
