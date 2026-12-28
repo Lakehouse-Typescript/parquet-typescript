@@ -216,3 +216,47 @@ test('a dictionary or Bloom miss skips payloads inside min/max bounds', async ()
       [{ key: 'alpha' }, { key: 'alpha' }]);
   }
 });
+
+function equalities(column, values) {
+  return {
+    op: 'or',
+    predicates: values.map(value => ({ column, op: 'eq', value })),
+  };
+}
+
+test('large equality lists probe each distinct Bloom key once', () => {
+  const values = [4, 1, 4, 0, 4, 1, 0, 4, 0];
+  const plan = prepareFilter(equalities('id', values), ['id']);
+  plan.bind(writeSchema([{ name: 'id', type: 'int' }]));
+  const probes = [];
+  assert.equal(plan.pruning.mightMatch({
+    recordCount: 10n,
+    mightContain(_id, _type, value) {
+      probes.push(value);
+      return false;
+    },
+  }), false);
+  assert.deepEqual(probes.sort(), [0, 1, 4]);
+});
+
+test('large ORs preserve nulls, signed zero, projection and limits', async () => {
+  const bytes = writeParquet([
+    { name: 'id', type: 'int' }, { name: 'x', type: 'double' },
+  ], [NaN, -0, null, 0, 7, 8, 10].map((x, id) => ({ id, x })), {
+    pageRowLimit: 1,
+  });
+  const filter = equalities('x', [7, 0, 0, 2, 3, 4, 5, 8, 6, 9]);
+  const options = { columns: ['id'], filter, limit: 3 };
+  const expected = [{ id: 1 }, { id: 3 }, { id: 4 }];
+  assert.deepEqual(await readParquet(bytes, options), expected);
+  assert.deepEqual(await Array.fromAsync(streamParquet(source(bytes), options)),
+    expected);
+  for (const extra of [
+    { column: 'x', op: 'is-null' },
+    { column: 'id', op: 'eq', value: 2 },
+  ]) {
+    const mixed = { ...filter, predicates: [...filter.predicates, extra] };
+    assert.deepEqual(await readParquet(bytes, { ...options, filter: mixed }),
+      [{ id: 1 }, { id: 2 }, { id: 3 }]);
+  }
+});
