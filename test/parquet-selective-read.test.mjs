@@ -53,6 +53,48 @@ test('reads only matching payload pages when every key page spans the target', a
   assert.ok(miss.fetched < bytes.length / 16);
 });
 
+test('reads sparse payloads for nested predicates on the same column', async () => {
+  const rows = Array.from({ length: 4096 }, (_, id) => ({
+    id,
+    key: id % 2 * 4,
+    payload: new Uint8Array(512).fill(id % 251),
+  }));
+  rows[1703].key = 1;
+  rows[1801].key = 2;
+  rows[3526].key = null;
+  const bytes = writeParquet([
+    { name: 'id', type: 'int', required: true },
+    { name: 'key', type: 'int' },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 128,
+    columnEncodings: { key: 'plain', payload: 'plain' },
+  });
+  const filter = { op: 'or', predicates: [
+    { op: 'is-null', column: 'key' },
+    { op: 'and', predicates: [
+      { op: 'in', column: 'key', values: [1, 2] },
+      { op: 'neq', column: 'key', value: 2 },
+    ] },
+  ] };
+  const file = countedFile(bytes);
+  const result = await readParquet(file, { columns: ['payload'], filter });
+  assert.deepEqual(result, [1703, 3526].map(id => ({
+    payload: rows[id].payload,
+  })));
+  assert.ok(file.fetched < bytes.length / 4, 'read ' + file.fetched + ' bytes');
+  const stream = countedFile(bytes);
+  const selected = streamParquet(stream, { filter, limit: 1 });
+  assert.deepEqual(await Array.fromAsync(selected), [rows[1703]]);
+  assert.ok(stream.fetched < bytes.length / 4);
+
+  const mixed = { op: 'or', predicates: [
+    filter, { op: 'eq', column: 'id', value: 19 },
+  ] };
+  assert.deepEqual(await readParquet(bytes, { filter: mixed }),
+    [rows[19], rows[1703], rows[3526]]);
+});
+
 test('checks compound filters before fetching wide payload pages', async () => {
   const rows = Array.from({ length: 4096 }, (_, id) => ({
     key: id === 1703 || id === 3526 ? 1 : id % 2 * 4,
