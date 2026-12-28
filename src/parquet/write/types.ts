@@ -10,6 +10,10 @@ import type {
 } from '../types.js';
 import type { ParquetBound } from './values.js';
 
+// Standalone Parquet files carry their complete schema. Iceberg can restore
+// omitted unknown fields from its table schema.
+export const writeNullColumns = Symbol('write Parquet UNKNOWN columns');
+
 export type Compressors = Partial<
   Record<CompressionCodec, (input: Uint8Array) => Uint8Array>
 >;

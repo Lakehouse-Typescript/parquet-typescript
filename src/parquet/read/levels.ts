@@ -1,6 +1,6 @@
 import { IcebergError } from '../../errors.js';
 import { parquetEncodingId as encodings } from '../format.js';
-import type { ParquetReadCursor } from './cursor.js';
+import { ParquetReadCursor } from './cursor.js';
 import { readParquetHybrid } from './packed.js';
 
 export type LevelValues = Uint8Array | Uint32Array;
@@ -58,7 +58,20 @@ export function readLevelsV2(
 ): LevelValues | undefined {
   if (!maximum) {
     if (bytes.length) {
-      throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet level length');
+      // Some V2 writers explicitly encode the flat column's zero levels.
+      // A zero-width RLE run has a length header and no value bytes.
+      const cursor = new ParquetReadCursor(bytes);
+      let remaining = count;
+      while (cursor.remaining) {
+        const header = cursor.unsigned();
+        if (!header || (header & 1) || (header >>> 1) > remaining) {
+          throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet level run');
+        }
+        remaining -= header >>> 1;
+      }
+      if (remaining) {
+        throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet level length');
+      }
     }
     return;
   }

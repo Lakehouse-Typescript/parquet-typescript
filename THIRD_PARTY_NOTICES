@@ -1,3 +1,11 @@
+The following test fixtures come from Apache Parquet Testing
+(https://github.com/apache/parquet-testing/tree/master/data), Apache-2.0.
+The filenames here use hyphens in place of underscores.
+
+  test/fixtures/non-hadoop-lz4-compressed.parquet
+  test/fixtures/repeated-primitive-no-list.parquet
+  test/fixtures/rle-boolean-encoding.parquet
+
 The Snappy compressor in src/compression/snappy-compress.ts
 is adapted from snappyjs.
 

@@ -9,6 +9,7 @@ import type {
 import { storedParquetPrimitive } from './parquet/read/layout.js';
 import { parquetListElement } from './parquet/schema.js';
 import type { SchemaTree } from './parquet/types.js';
+import { writeNullColumns } from './parquet/write/types.js';
 
 import type {
   ParquetColumn,
@@ -46,7 +47,9 @@ export function writeSchema(fields: ParquetSchema): Schema {
   const convertField = ({ name, type, required }: ParquetField): Field => ({
     id: nextId++, name, required: required ?? false, type: convertType(type),
   });
-  const schema = { ...emptySchema, fields: fields.map(convertField) };
+  const schema = {
+    ...emptySchema, fields: fields.map(convertField), [writeNullColumns]: true,
+  };
   validateSchema(schema);
   return schema;
 }
@@ -122,12 +125,16 @@ export function readSchema(
   }
   collectIds(tree);
   let nextId = 1;
+  function freshId(): number {
+    while (ids.has(nextId)) {nextId++;}
+    return nextId++;
+  }
   function fieldId(node: SchemaTree): number {
     const id = node.element.field_id;
     if (id !== undefined) {return id;}
-    while (ids.has(nextId)) {nextId++;}
-    node.element = { ...node.element, field_id: nextId };
-    return nextId++;
+    const assigned = freshId();
+    node.element = { ...node.element, field_id: assigned };
+    return assigned;
   }
   function fieldType(node: SchemaTree, selection?: Selection): IcebergType {
     const annotation =
@@ -156,19 +163,41 @@ export function readSchema(
       );
     }
     if (annotation === 'MAP') {
-      const [key, value] = node.children[0]?.children ?? [];
-      if (!key || !value) {
+      const [entry] = node.children;
+      const [key, value] = entry?.children ?? [];
+      if (node.children.length !== 1 ||
+          entry?.element.repetition_type !== 'REPEATED' ||
+          entry.children.length > 2 ||
+          key?.element.repetition_type !== 'REQUIRED' ||
+          value?.element.repetition_type === 'REPEATED') {
         throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet map');
       }
+      // A key-only MAP represents null values. Reserve a distinct ID for
+      // the logical value without adding a physical column to the read plan.
       return {
         type: 'map', 'key-id': fieldId(key), key: fieldType(key),
-        'value-id': fieldId(value), value: fieldType(value),
-        'value-required': value.element.repetition_type === 'REQUIRED',
+        'value-id': value ? fieldId(value) : freshId(),
+        value: value ? fieldType(value) : 'unknown',
+        'value-required': value?.element.repetition_type === 'REQUIRED',
       };
     }
     return inferPrimitive(node);
   }
   function field(node: SchemaTree, selection?: Selection): Field {
+    if (node.element.repetition_type === 'REPEATED') {
+      // A bare repeated field represents a required list of required items.
+      // Add the implicit list to the read plan, keeping the original leaf
+      // paths so the projected columns still resolve to the stored chunks.
+      const id = fieldId(node);
+      const { field_id: _id, ...item } = node.element;
+      const element = { ...item, name: 'array' };
+      node.children = [{ ...node, element }];
+      node.element = {
+        name: item.name, repetition_type: 'REQUIRED', field_id: id,
+        converted_type: 'LIST', num_children: 1,
+      };
+      node.count++;
+    }
     return {
       id: fieldId(node), name: node.element.name,
       required: node.element.repetition_type === 'REQUIRED',

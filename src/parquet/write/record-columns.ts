@@ -42,6 +42,11 @@ function encodeValue(
   if (type === 'int' && typeof value === 'number' && (value | 0) === value) {
     return value | 0;
   }
+  if (type === 'unknown') {
+    throw new IcebergError(
+      'INVALID_ARGUMENT', `Expected null for unknown field ${label}`,
+    );
+  }
   if (typeof type !== 'string') {
     if (type.type === 'struct') {
       return encodeRecord(type.fields, value, shapes);
@@ -394,6 +399,7 @@ function scalarColumnBuffer(
 export function physicalParquetColumns(
   schema: Schema,
   input: unknown[],
+  writeNulls = false,
 ): { field: Field; data: ScalarColumn | Uint8Array | Int32Array }[] {
   const first = schema.fields[0];
   if (
@@ -415,7 +421,8 @@ export function physicalParquetColumns(
   }
   const columns = schema.fields.map((field) => ({
     field,
-    data: field.type === 'unknown' ? null : new Array<unknown>(input.length),
+    data: field.type === 'unknown' && !writeNulls
+      ? null : new Array<unknown>(input.length),
   }));
   const physical = columns.flatMap(({ field, data }) =>
     data === null ? [] : [{ field, data }],

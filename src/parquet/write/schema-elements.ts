@@ -11,6 +11,7 @@ export function element(
   name: string,
   id: number | undefined,
   required: boolean,
+  writeNulls = false,
 ): SchemaElement[] {
   const base: SchemaElement = {
     name,
@@ -19,18 +20,23 @@ export function element(
   if (id !== undefined) {
     base.field_id = id;
   }
+  if (writeNulls && type === 'unknown') {
+    return [{ ...base, type: 'INT32', logical_type: { type: 'NULL' } }];
+  }
   return typeof type === 'string'
     ? primitiveElement(type, base, id)
-    : nestedElements(type, base);
+    : nestedElements(type, base, writeNulls);
 }
 
 function nestedElements(
   type: Exclude<IcebergType, string>,
   base: SchemaElement,
+  writeNulls: boolean,
 ): SchemaElement[] {
   switch (type.type) {
     case 'struct': {
-      const fields = type.fields.filter((field) => field.type !== 'unknown');
+      const fields = writeNulls ? type.fields
+        : type.fields.filter((field) => field.type !== 'unknown');
       if (!fields.length) {
         throw new IcebergError(
           'UNSUPPORTED_FEATURE',
@@ -41,12 +47,12 @@ function nestedElements(
       return [
         { ...base, num_children: fields.length },
         ...fields.flatMap((field) =>
-          element(field.type, field.name, field.id, field.required),
+          element(field.type, field.name, field.id, field.required, writeNulls),
         ),
       ];
     }
     case 'list':
-      if (type.element === 'unknown') {
+      if (!writeNulls && type.element === 'unknown') {
         throw new IcebergError(
           'UNSUPPORTED_FEATURE',
           `Parquet cannot write unknown list elements (${base.name}); use Avro`,
@@ -65,11 +71,13 @@ function nestedElements(
           'element',
           type['element-id'],
           type['element-required'],
+          writeNulls,
         ),
       ];
     case 'map': {
-      const values = type.value === 'unknown' ? [] : element(
+      const values = !writeNulls && type.value === 'unknown' ? [] : element(
         type.value, 'value', type['value-id'], type['value-required'],
+        writeNulls,
       );
       return [
         {
@@ -81,9 +89,9 @@ function nestedElements(
         {
           name: 'key_value',
           repetition_type: 'REPEATED',
-          num_children: type.value === 'unknown' ? 1 : 2,
+          num_children: values.length ? 2 : 1,
         },
-        ...element(type.key, 'key', type['key-id'], true),
+        ...element(type.key, 'key', type['key-id'], true, writeNulls),
         ...values,
       ];
     }

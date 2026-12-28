@@ -33,6 +33,26 @@ const rows = await readParquet(await readFile('events.parquet'), {
 console.log(rows); // [{ message: 'ready' }]
 ```
 
+## Keep an all-null column
+
+Use `unknown` for an optional field whose values are all null. Both writers
+store the field with Parquet's `UNKNOWN` annotation, so readers can discover
+its name and select it even in an empty file.
+
+```ts
+const bytes = writeParquet([
+  { name: 'id', type: 'int' },
+  { name: 'reviewedAt', type: 'unknown' },
+], [{ id: 1, reviewedAt: null }, { id: 2 }]);
+
+console.log(await readParquet(bytes, { columns: ['reviewedAt'] }));
+// [{ reviewedAt: null }, { reviewedAt: null }]
+```
+
+The same type works for optional struct fields, list elements and map
+values. Use a concrete type such as `timestamp` when the field can hold
+values in later batches of the file.
+
 ## Write a file in batches
 
 `writeParquetStream` accepts an iterable or async iterable of rows and yields
@@ -282,6 +302,13 @@ the file that describes its columns and row groups.
 | Date | Number of days since 1970-01-01 |
 | Timestamp | `bigint` in microseconds or nanoseconds, based on precision |
 | Legacy INT96 timestamp | `bigint` in microseconds |
+
+A [key-only Parquet map][parquet-maps] reads as a JavaScript `Map` with
+`null` for each value. An empty map reads as `new Map()`, and a null map
+reads as `null`.
+
+[parquet-maps]:
+https://parquet.apache.org/docs/file-format/types/logicaltypes/#maps
 
 The reader can also read LZO-compressed pages. A millisecond or microsecond
 time of day reads as a `bigint` in microseconds since midnight. A nanosecond

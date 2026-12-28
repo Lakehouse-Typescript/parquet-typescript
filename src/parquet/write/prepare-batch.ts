@@ -11,6 +11,7 @@ import type { SchemaElement } from '../types.js';
 import type { FlatParquetRows } from './flat-rows.js';
 import { physicalParquetColumns } from './record-columns.js';
 import { element } from './schema-elements.js';
+import { writeNullColumns } from './types.js';
 
 function isVariantValue(value: unknown): value is Variant | null {
   return (
@@ -27,14 +28,15 @@ export type VariantLayouts = Map<
 >;
 
 export function prepareParquetBatch(
-  schema: Schema,
+  schema: Schema & { [writeNullColumns]?: boolean },
   input: unknown[] | FlatParquetRows,
   properties: Readonly<Record<string, string>>,
   deleteFile: boolean,
   variantLayouts: VariantLayouts = new Map(),
 ) {
+  const writeNulls = schema[writeNullColumns] === true;
   const physical = Array.isArray(input)
-    ? physicalParquetColumns(schema, input)
+    ? physicalParquetColumns(schema, input, writeNulls)
     : input.physicalColumns();
   const fileschema: SchemaElement[] = [
     { name: 'table', num_children: physical.length },
@@ -47,7 +49,9 @@ export function prepareParquetBatch(
       ? variantInferenceRows(properties)
       : 0;
   const columnData = physical.map(({ field, data }) => {
-    const elements = element(field.type, field.name, field.id, field.required);
+    const elements = element(
+      field.type, field.name, field.id, field.required, writeNulls,
+    );
     let shredded: ReturnType<typeof planVariantShredding>;
     let encoded = data;
     if (variantSample && field.type === 'variant') {
