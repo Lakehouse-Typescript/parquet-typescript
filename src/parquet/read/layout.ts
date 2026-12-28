@@ -61,7 +61,12 @@ export function parquetAliases(tree: SchemaTree): Map<SchemaTree, string> {
       const { name } = child.element;
       // The decoder joins physical paths with dots and assembles groups as
       // plain objects.
-      if (
+      // A legacy two-level LIST can encode the record in the repeated
+      // group itself. Keep that interpretation after pruning to one child
+      // by using Parquet's reserved group name in the decoder schema.
+      if (list && child.children.length > 1) {
+        aliases.set(child, 'array');
+      } else if (
         parentAlias &&
         list &&
         node.children.length === 1 &&
@@ -105,14 +110,26 @@ export function projectedParquetLeaves(
     node: SchemaTree, targets: readonly Field[],
   ): SchemaTree | undefined => {
     let nullLeaf: SchemaTree | undefined;
-    for (const { id, type } of targets) {
-      const child = parquetChildById(node, id);
-      if (!child) {
+    for (const target of targets) {
+      const { id } = target;
+      let { type } = target;
+      const source = parquetChildById(node, id);
+      if (!source) {
         continue;
       }
+      let child: SchemaTree = source;
       if (type === 'unknown') {
         nullLeaf ??= child;
         continue;
+      }
+      // Follow the original LIST layout before pruning any struct siblings.
+      while (typeof type !== 'string' && type.type === 'list') {
+        const element = parquetListElement(child);
+        if (!element || element.element.field_id !== type['element-id']) {
+          break;
+        }
+        child = element;
+        type = type.element;
       }
       const [first] = child.children;
       if (typeof type !== 'string' && type.type === 'struct' && first) {
@@ -125,7 +142,7 @@ export function projectedParquetLeaves(
         }
       } else {
         const fields =
-          type === 'variant'
+          type === 'variant' && child === source
             ? options.parquetVariantProjection?.get(id)
             : undefined;
         include(child, fields && projectedVariantLeaves(child, fields));

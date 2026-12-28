@@ -44,7 +44,7 @@ export type ParquetReadLimits = ParquetReadLimitOptions &
   ParquetReadAheadLimitOptions & RangeReadLimitOptions;
 
 export interface ParquetReadOptions {
-  /** Strings select literal names. Arrays select paths through structs. */
+  /** Strings select names. Paths select struct fields through any lists. */
   columns?: readonly ParquetColumn[];
   /** Filter before projection and limit using row-group and page statistics. */
   filter?: ParquetFilter;

@@ -20,14 +20,18 @@ export function planParquetNestedField(root: SchemaTree) {
     node: SchemaTree,
     definition: number,
     repetition: number,
+    repeatedDefinition = 0,
   ): ParquetNestedField {
     const { element, path } = node;
     const repeated = element.repetition_type === 'REPEATED';
     definition += Number(repeated || element.repetition_type === 'OPTIONAL');
     repetition += Number(repeated);
+    if (repeated) {
+      repeatedDefinition = definition;
+    }
     const firstLeaf = leaves.length;
     const children = node.children.map((child) =>
-      visit(child, definition, repetition),
+      visit(child, definition, repetition, repeatedDefinition),
     );
     const field = {
       element,
@@ -35,6 +39,7 @@ export function planParquetNestedField(root: SchemaTree) {
       children,
       definition,
       repetition,
+      repeatedDefinition,
       firstLeaf,
       leafEnd: leaves.length + Number(!children.length),
     };

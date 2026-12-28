@@ -1,6 +1,6 @@
 import type { Primitive } from './metadata/primitive-types.js';
 
-/** A literal column name or a path through struct fields. */
+/** A literal name or a path through struct fields, including list elements. */
 export type ParquetColumn = string | readonly string[];
 
 export interface ParquetColumnBatch {

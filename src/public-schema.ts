@@ -138,11 +138,6 @@ export function readSchema(
         fields: select(node, selection && [...selection.keys()], selection),
       };
     }
-    if (selection) {
-      throw new IcebergError(
-        'INVALID_ARGUMENT', 'Expected a struct at ' + JSON.stringify(node.path),
-      );
-    }
     if (annotation === 'LIST') {
       const element = parquetListElement(node);
       if (!element) {
@@ -151,9 +146,14 @@ export function readSchema(
       return {
         type: 'list',
         'element-id': fieldId(element),
-        element: fieldType(element),
+        element: fieldType(element, selection),
         'element-required': element.element.repetition_type !== 'OPTIONAL',
       };
+    }
+    if (selection) {
+      throw new IcebergError(
+        'INVALID_ARGUMENT', 'Expected a struct at ' + JSON.stringify(node.path),
+      );
     }
     if (annotation === 'MAP') {
       const [key, value] = node.children[0]?.children ?? [];

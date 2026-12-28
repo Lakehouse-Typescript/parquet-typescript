@@ -115,8 +115,22 @@ const events = await readParquet(bytes, options);
 
 Paths sharing a parent produce one struct in the result. The reader
 preserves null parents and selects only the requested leaves. For each
-struct, choose the whole field or individual children. Select lists and
-maps as whole fields. Filters use top-level names.
+struct, choose the whole field or individual children. Select maps as whole
+fields. Filters use top-level names.
+
+To read one field from each record in a list, use the record's field name
+directly. The path passes through each list level and preserves the shape of
+the result, including empty lists, null lists and null elements.
+
+```ts
+const orders = await readParquet(bytes, {
+  columns: ['id', ['items', 'sku']],
+});
+// { id: 7, items: [{ sku: 'A7' }, null, { sku: 'B2' }] }
+```
+
+On a range source the reader skips the other item fields. Use
+`['items', 'price', 'currency']` to select a field inside a nested struct.
 
 ## Read column batches
 

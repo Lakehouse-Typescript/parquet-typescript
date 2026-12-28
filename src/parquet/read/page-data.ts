@@ -28,6 +28,7 @@ import {
   nonNegative,
   readPagePayloadV1,
   readPagePayloadV2,
+  validNullCount,
 } from './page-body.js';
 export { inflate, nonNegative } from './page-body.js';
 import {
@@ -53,6 +54,8 @@ import type {
 export interface ParquetLevels {
   definition: number;
   repetition: number;
+  /** Minimum definition level for a slot in the innermost collection. */
+  repeatedDefinition?: number;
 }
 
 export interface ParquetLevelPage {
@@ -449,13 +452,10 @@ export function dataPage(
     );
   }
   const present = countPresentValues(definitions, count, levels.definition);
-  // parquet-java writes -1 when page statistics are disabled. The levels still
-  // determine the value count.
-  if (
-    v2 &&
-    details[DataPageHeaderV2Field.numNulls] !== -1 &&
-    details[DataPageHeaderV2Field.numNulls] !== count - present
-  ) {
+  if (v2 && !validNullCount(
+    details[DataPageHeaderV2Field.numNulls], count - present,
+    definitions, levels,
+  )) {
     throw new IcebergError('CORRUPT_DATA', 'Invalid Parquet page null count');
   }
   const encoding = nonNegative(

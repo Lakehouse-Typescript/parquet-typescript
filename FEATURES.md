@@ -15,7 +15,7 @@
   [key lookups](docs/api.md#look-up-several-keys), use Bloom filters and
   complete dictionaries when available.
 - [Select nested struct fields](docs/api.md#select-fields-inside-a-struct)
-  and set a row limit.
+  inside records and lists, and set a row limit.
 - [Stream column batches](docs/api.md#read-column-batches) with bounded
   vectors and full nanosecond time-of-day precision.
 - Collect the result or iterate rows incrementally with `streamParquet`.

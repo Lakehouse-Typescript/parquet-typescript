@@ -217,3 +217,24 @@ export function countPresentValues(
   }
   return present;
 }
+
+export function validNullCount(
+  reported: unknown, nulls: number, definitions: LevelValues | undefined,
+  levels: ParquetLevels,
+): boolean {
+  // parquet-java writes -1 when page statistics are disabled.
+  if (reported === nulls || reported === -1) {
+    return true;
+  }
+  // PyArrow can count only actual element slots for a nested leaf. Null
+  // and empty lists still contribute levels, but neither contains a slot.
+  if (definitions && levels.repeatedDefinition) {
+    for (const level of definitions) {
+      if (level < levels.repeatedDefinition) {
+        nulls--;
+      }
+    }
+    return reported === nulls;
+  }
+  return false;
+}
