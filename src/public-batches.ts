@@ -4,13 +4,9 @@ import type { Schema } from './metadata/types.js';
 import { readParquetInputs } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
 import type { RowBatch, RowBatchColumns } from './rows/batches.js';
+import type { ParquetColumnBatch } from './schema-types.js';
 
-type Vector = readonly unknown[] | Int32Array;
-
-export interface ParquetColumnBatch {
-  readonly rowCount: number;
-  readonly columns: Readonly<Record<string, Vector>>;
-}
+type Vector = ParquetColumnBatch['columns'][string];
 
 function vectors(
   names: readonly string[], values: readonly Vector[], count: number,

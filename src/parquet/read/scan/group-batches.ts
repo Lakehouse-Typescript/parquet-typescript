@@ -89,7 +89,8 @@ export function parquetGroupReader({
       const { readIndexedParquetGroup } = await import('./indexed-batches.js');
       const narrowed = await readIndexedParquetGroup({
         source, layout, group, index, length: rows, pages, project,
-        prefixRows: limit, prefetch: true, readLimits: projection.readLimits,
+        prefixRows: limit, prefetch: !projection.parquetExactRanges,
+        readLimits: projection.readLimits,
         bufferBudget: projection[readAheadBufferBudget],
         retention,
         ...(signal && { signal }),

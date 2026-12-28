@@ -1,12 +1,14 @@
 # Parquet range reads and file inspection
 
-[Quick start](../README.md) · [Stream a preview](#stream-a-preview) · [Inspect a file before reading rows](#inspect-a-file-before-reading-rows)
+[Quick start](../README.md) · [Stream a preview](#stream-a-preview) ·
+[Inspect a file before reading rows](#inspect-a-file-before-reading-rows)
 
 ## Stream a preview
 
-Append this code to the [in-memory example](../README.md#quickstart). `streamParquet` accepts a
-range reader and yields rows as you iterate. Here the reader serves slices
-of the existing bytes. The projection and limit return just `started`.
+Append this code to the [in-memory example](../README.md#quickstart).
+`streamParquet` accepts a range reader and yields rows as you iterate.
+Here the reader serves slices of the existing bytes. The projection and
+limit return just `started`.
 
 ```js
 import { streamParquet } from 'parquet-typescript';
@@ -22,6 +24,10 @@ for await (const row of preview) {
   console.log(row.message);
 }
 ```
+
+For a struct, pass `columns: [['event', 'id']]` to fetch the ID and skip
+sibling data such as a large payload.
+[Read nested fields](api.md#select-fields-inside-a-struct).
 
 All four readers accept a `Uint8Array`, an `ArrayBuffer` or a `RangeSource`
 like `file` above. The same adapter works with Arrow IPC and Avro files.

@@ -11,6 +11,7 @@ import { parquetListElement } from './parquet/schema.js';
 import type { SchemaTree } from './parquet/types.js';
 
 import type {
+  ParquetColumn,
   ParquetField,
   ParquetSchema,
   ParquetType,
@@ -67,8 +68,51 @@ function inferPrimitive(node: SchemaTree): Primitive {
   return type === 'INT96' ? 'timestamp' : storedParquetPrimitive(node);
 }
 
+// A null entry requests the whole subtree. Maps preserve caller order.
+type Selection = Map<string, Selection | null>;
+
+export function prepareProjection(
+  columns: readonly ParquetColumn[] | undefined,
+) {
+  if (columns === undefined) {return;}
+  if (!Array.isArray(columns)) {
+    throw new IcebergError('INVALID_ARGUMENT', 'Expected Parquet columns');
+  }
+  const roots: Selection = new Map();
+  let nested = false;
+  for (const column of columns) {
+    const path = typeof column === 'string' ? [column] : column;
+    if (!Array.isArray(path) || !path.length) {
+      throw new IcebergError('INVALID_ARGUMENT', 'Expected a column path');
+    }
+    let level = roots;
+    for (const [index, name] of path.entries()) {
+      if (typeof name !== 'string') {
+        throw new IcebergError('INVALID_ARGUMENT', 'Expected a field name');
+      }
+      const last = index === path.length - 1;
+      const prior = level.get(name);
+      if (prior === null || (last && prior !== undefined)) {
+        throw new IcebergError(
+          'INVALID_ARGUMENT', 'Repeated column in projection',
+        );
+      }
+      if (last) {
+        level.set(name, null);
+      } else {
+        nested = true;
+        const children: Selection = prior ?? new Map();
+        level.set(name, children);
+        level = children;
+      }
+    }
+  }
+  return { names: [...roots.keys()], nested: nested ? roots : undefined };
+}
+
 export function readSchema(
   tree: SchemaTree, columns: readonly string[] | undefined,
+  nested?: Selection,
 ): Schema {
   const ids = new Set<number>();
   function collectIds(node: SchemaTree) {
@@ -85,9 +129,20 @@ export function readSchema(
     node.element = { ...node.element, field_id: nextId };
     return nextId++;
   }
-  function fieldType(node: SchemaTree): IcebergType {
+  function fieldType(node: SchemaTree, selection?: Selection): IcebergType {
     const annotation =
       node.element.logical_type?.type ?? node.element.converted_type;
+    if (node.element.type === undefined && annotation === undefined) {
+      return {
+        type: 'struct',
+        fields: select(node, selection && [...selection.keys()], selection),
+      };
+    }
+    if (selection) {
+      throw new IcebergError(
+        'INVALID_ARGUMENT', 'Expected a struct at ' + JSON.stringify(node.path),
+      );
+    }
     if (annotation === 'LIST') {
       const element = parquetListElement(node);
       if (!element) {
@@ -111,30 +166,32 @@ export function readSchema(
         'value-required': value.element.repetition_type === 'REQUIRED',
       };
     }
-    if (node.element.type === undefined && annotation === undefined) {
-      return { type: 'struct', fields: node.children.map(field) };
-    }
     return inferPrimitive(node);
   }
-  function field(node: SchemaTree): Field {
+  function field(node: SchemaTree, selection?: Selection): Field {
     return {
       id: fieldId(node), name: node.element.name,
       required: node.element.repetition_type === 'REQUIRED',
-      type: fieldType(node),
+      type: fieldType(node, selection),
     };
   }
-  const byName = new Map(
-    tree.children.map((node) => [node.element.name, node]),
-  );
-  const selected = columns?.map((name) => {
-    const node = byName.get(name);
-    if (!node) {
-      throw new IcebergError(
-        'INVALID_ARGUMENT',
-        `Unknown Parquet column: ${name}`,
-      );
-    }
-    return node;
-  }) ?? tree.children;
-  return { ...emptySchema, fields: selected.map(field) };
+  function select(
+    parent: SchemaTree, names: readonly string[] | undefined,
+    selection?: Selection,
+  ): Field[] {
+    if (!names) {return parent.children.map(node => field(node));}
+    const byName = new Map(
+      parent.children.map((node) => [node.element.name, node]),
+    );
+    return names.map((name) => {
+      const node = byName.get(name);
+      if (!node) {
+        throw new IcebergError(
+          'INVALID_ARGUMENT', `Unknown Parquet column: ${name}`,
+        );
+      }
+      return field(node, selection?.get(name) ?? undefined);
+    });
+  }
+  return { ...emptySchema, fields: select(tree, columns, nested) };
 }

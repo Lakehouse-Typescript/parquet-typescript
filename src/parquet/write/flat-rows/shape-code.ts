@@ -13,6 +13,10 @@ const scalarChecks = new Map([
   ['double', 'kind === "number"'],
 ]);
 
+export function scalarCheck(type: string): string | undefined {
+  return scalarChecks.get(type);
+}
+
 export function scalarRowCode(
   columns: readonly FlatColumn[],
   names: readonly string[],
@@ -29,7 +33,7 @@ export function scalarRowCode(
       const type = columns[index]?.field.type;
       const canonical =
         typeof type === 'string'
-          ? (scalarChecks.get(type) ?? 'false')
+          ? (scalarCheck(type) ?? 'false')
           : 'false';
       const normalize = type === 'int' ? 'value = value | 0;' : '';
       return `${checkOwn}{

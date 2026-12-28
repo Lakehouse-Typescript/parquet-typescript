@@ -101,20 +101,27 @@ export function projectedParquetLeaves(
       leaves.add(node);
     }
   };
-  const visit = (node: SchemaTree, targets: readonly Field[]): void => {
+  const visit = (
+    node: SchemaTree, targets: readonly Field[],
+  ): SchemaTree | undefined => {
+    let nullLeaf: SchemaTree | undefined;
     for (const { id, type } of targets) {
       const child = parquetChildById(node, id);
-      if (!child || type === 'unknown') {
+      if (!child) {
+        continue;
+      }
+      if (type === 'unknown') {
+        nullLeaf ??= child;
         continue;
       }
       const [first] = child.children;
       if (typeof type !== 'string' && type.type === 'struct' && first) {
         const before = leaves.size;
-        visit(child, type.fields);
-        // A physical child distinguishes a null struct from a present struct
-        // with defaulted fields.
+        const projectedNull = visit(child, type.fields);
+        // A NULL leaf still carries its parent's definition levels. Prefer
+        // it over an unselected sibling when the struct needs an anchor.
         if (leaves.size === before) {
-          include(first);
+          include(projectedNull ?? first);
         }
       } else {
         const fields =
@@ -124,6 +131,7 @@ export function projectedParquetLeaves(
         include(child, fields && projectedVariantLeaves(child, fields));
       }
     }
+    return nullLeaf;
   };
   visit(tree, fields);
   return leaves;
@@ -347,7 +355,6 @@ function temporalParquetPrimitive(
       }
       if (
         logical?.type === 'TIME' &&
-        !logical.isAdjustedToUTC &&
         (logical.unit === 'MICROS' || logical.unit === 'MILLIS')
       ) {
         return 'time';

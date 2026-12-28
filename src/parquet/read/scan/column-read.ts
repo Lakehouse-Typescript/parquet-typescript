@@ -46,6 +46,7 @@ interface ParquetChunkReadOptions {
   readLimits?: ParquetReadProjection['readLimits'];
   retention?: ParquetGroupRetention | undefined;
   prefixRows?: number | undefined;
+  exactRanges?: boolean | undefined;
 }
 
 export async function readParquetChunks(
@@ -67,6 +68,7 @@ export async function readParquetChunks(
     ? parquetRangeBuffer(scope.ranges, scope.controller.signal)
     : options.file;
   const { pageRangesByGroup, pageLocationsByGroup } = options;
+  const gap = options.exactRanges ? 0 : undefined;
   const indexed =
     pageRangesByGroup && pageLocationsByGroup
       ? planFlatIndexedParquetRead(
@@ -79,7 +81,9 @@ export async function readParquetChunks(
       : undefined;
   const flat = pageRangesByGroup
     ? undefined
-    : planFlatParquetRead(layout.metadata, layout.columns, source.byteLength);
+    : planFlatParquetRead(
+        layout.metadata, layout.columns, source.byteLength, gap,
+      );
   const nested =
     !flat && !indexed
       ? planNestedParquetRead(
@@ -88,6 +92,7 @@ export async function readParquetChunks(
           source.byteLength,
           pageRangesByGroup,
           pageLocationsByGroup,
+          gap,
         )
       : undefined;
   let failure: { error: unknown } | undefined;
@@ -221,6 +226,7 @@ export async function readFullParquetChunks(
       file,
       metadata,
       readLimits: projection.readLimits,
+      exactRanges: projection.parquetExactRanges,
       retention,
       prefixRows,
       ...(selected && { columns: selected }),

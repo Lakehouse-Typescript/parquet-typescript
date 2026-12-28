@@ -129,7 +129,7 @@ function flatColumns(
 
 function makeRuns<Range extends ByteRange>(
   ranges: Range[],
-  gap: number,
+  gap = selectedGap,
 ): ReadRun<Range>[] {
   const runs: ReadRun<Range>[] = [];
   let end = 0;
@@ -160,10 +160,11 @@ export function planFlatParquetRead(
   metadata: FileMetaData,
   names: readonly string[] | undefined,
   byteLength: number,
+  gap?: number,
 ): ReadRun<ColumnRead>[] | undefined {
   const columns = flatColumns(metadata, names, byteLength);
   if (columns) {
-    return makeRuns(columns, selectedGap);
+    return makeRuns(columns, gap);
   }
 }
 
@@ -322,6 +323,7 @@ export function planNestedParquetRead(
   locationsByGroup?: readonly Readonly<
     Record<string, readonly PageLocation[]>
   >[],
+  gap?: number,
 ): NestedReadPlan | undefined {
   const selected = names && new Set(names);
   const shapes = parquetSchema(metadata)
@@ -396,7 +398,7 @@ export function planNestedParquetRead(
   }
   const runs = makeRuns(
     fields.flatMap((field) => field.columns.flatMap((column) => column.pages)),
-    rangesByGroup ? 0 : selectedGap,
+    rangesByGroup ? 0 : gap,
   );
   return { fields, runs };
 }

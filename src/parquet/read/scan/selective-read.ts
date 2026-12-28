@@ -186,7 +186,8 @@ export function selectiveParquetReader({
         const signal = projection.parquetReadSignal;
         const batches = await readIndexedParquetGroup({
           source, layout: projectedLayout, group: projectedGroup, index,
-          length, pages, project, prefetch: true, filterChunks,
+          length, pages, project, prefetch: !projection.parquetExactRanges,
+          filterChunks,
           readLimits: projection.readLimits,
           bufferBudget: projection[readAheadBufferBudget],
           retention,

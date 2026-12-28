@@ -98,6 +98,26 @@ You can also pass this source to `readParquet` to collect the rows in an
 array. For an HTTP source, send a byte range request from `offset` through
 `offset + length - 1`. Pass `signal` to your HTTP request.
 
+## Select fields inside a struct
+
+Pass a path as an array of names. A string always selects a literal
+top-level name, including any dots. These options work with `readParquet`,
+`streamParquet` and `streamParquetBatches`.
+
+```ts
+const options = {
+  columns: [['event', 'id'], ['event', 'user', 'name'], 'event.id'],
+  limit: 10,
+} as const;
+const events = await readParquet(bytes, options);
+// { event: { id: 7, user: { name: 'Ada' } }, 'event.id': 'A7' }
+```
+
+Paths sharing a parent produce one struct in the result. The reader
+preserves null parents and selects only the requested leaves. For each
+struct, choose the whole field or individual children. Select lists and
+maps as whole fields. Filters use top-level names.
+
 ## Read column batches
 
 Use `streamParquetBatches` for analytics that consume whole columns. Each
@@ -218,7 +238,7 @@ all-null chunks.
 
 | Option | What it does |
 | --- | --- |
-| `columns` | Selects top-level columns. Omit it to read all columns. |
+| `columns` | Selects literal names or struct paths. Omit for all fields. |
 | `filter` | Tests rows before projection and the output limit. |
 | `limit` | Maximum matching rows to return. `0` skips file reads. |
 | `signal` | Cancels the read and is passed to the range source. |
@@ -253,7 +273,9 @@ The reader can also read LZO-compressed pages. A millisecond or microsecond
 time of day reads as a `bigint` in microseconds since midnight. A nanosecond
 time of day reads as a `bigint` in nanoseconds since midnight. Use `time` or
 `time_ns` respectively to write these values or compare clock strings such as
-`'23:59:59.999999999'` with a nanosecond column.
+`'23:59:59.999999999'` with a nanosecond column. For a Parquet `TIME` column
+with `isAdjustedToUTC` set, midnight means midnight UTC. For example, a DuckDB
+`TIMETZ` value of `00:30:00+01` reads as `84_600_000_000n` (23:30 UTC).
 
 ## Write options
 

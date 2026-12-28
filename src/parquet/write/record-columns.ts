@@ -1,3 +1,5 @@
+import { runtimeCodeGeneration } from '../../runtime/codegen.js';
+import { scalarCheck } from './flat-rows/shape-code.js';
 import { rowTemplate } from '../../rows/wide-row-factory.js';
 import { types } from 'node:util';
 import { IcebergError } from '../../errors.js';
@@ -267,6 +269,65 @@ function requiredInt32Columns(
   return columns;
 }
 
+// Bind scalar fields once per schema. Each row is still validated before
+// reading its fields, in schema order, with the normal defaults and errors.
+const writers = new Map<string, Function | undefined>();
+
+function rowWriter(fields: readonly Field[]): Function | undefined {
+  if (!runtimeCodeGeneration || fields.length > 16 || fields.length < 2) {
+    return;
+  }
+  if (!fields.every(({ type }) =>
+    typeof type === 'string' && scalarCheck(type) !== undefined)) {
+    return;
+  }
+  const key = JSON.stringify(fields.map(({ name, type }) => [name, type]));
+  if (key.length > 2048) {
+    return;
+  }
+  if (writers.has(key)) {
+    return writers.get(key);
+  }
+  const bind = fields.map((_, i) =>
+    `const { field: f${i}, data: a${i} } = columns[${i}];`);
+  const reads = fields.map(({ name, type }, i) => {
+    const key = JSON.stringify(name);
+    const check = scalarCheck(String(type));
+    const value = type === 'int' ? 'value | 0' : 'value';
+    return `{
+      const value = hasOwn(row, ${key}) ? row[${key}] : missing(f${i});
+      const kind = typeof value;
+      if (${check}) a${i}[i] = ${value};
+      else if (value == null && !f${i}.required) a${i}[i] = null;
+      else a${i}[i] = normalize(f${i}, value);
+    }`;
+  });
+  let writer;
+  try {
+    writer = new Function(
+      'rows', 'columns', 'validate', 'hasOwn', 'missing', 'normalize',
+      'wellFormed', `
+        ${bind.join('\n')}
+        for (let i = 0; i < rows.length; i++) {
+          if (!(i in rows)) continue;
+          const row = validate(rows[i]);
+          ${reads.join('\n')}
+        }
+      `,
+    );
+  } catch (error) {
+    if (!(error instanceof EvalError)) {
+      throw error;
+    }
+  }
+  const first = writers.keys().next();
+  if (writers.size === 64 && !first.done) {
+    writers.delete(first.value);
+  }
+  writers.set(key, writer);
+  return writer;
+}
+
 type FlatScalar = 'string' | 'int' | 'float' | 'double' | 'long' | 'binary';
 type ScalarColumn = unknown[] | Int32Array | Float32Array | Float64Array;
 
@@ -368,6 +429,18 @@ export function physicalParquetColumns(
   const order = schema.fields.map(({ name }) => name);
   const names = new Set(order);
   const shapes: RecordShapes = new WeakMap();
+  const write = input.length >= 512 && rowWriter(schema.fields);
+  if (write) {
+    write(
+      input, columns, (value: unknown) => knownRecord(value, names, order),
+      Object.hasOwn,
+      (f: Field) => jsonDefault(f.type, f['write-default'], 'write-default'),
+      (f: Field, v: unknown) =>
+        encodeValue(f.type, v, f.required, f.name, shapes),
+      String.prototype.isWellFormed,
+    );
+    return physical;
+  }
   for (let index = 0; index < input.length; index++) {
     if (!(index in input)) {
       continue;

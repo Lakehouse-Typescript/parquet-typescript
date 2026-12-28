@@ -14,7 +14,8 @@
 - Skip irrelevant row groups and pages using statistics. For equality and
   [key lookups](docs/api.md#look-up-several-keys), use Bloom filters and
   complete dictionaries when available.
-- Project only the columns an application needs and set a row limit.
+- [Select nested struct fields](docs/api.md#select-fields-inside-a-struct)
+  and set a row limit.
 - [Stream column batches](docs/api.md#read-column-batches) with bounded
   vectors and full nanosecond time-of-day precision.
 - Collect the result or iterate rows incrementally with `streamParquet`.

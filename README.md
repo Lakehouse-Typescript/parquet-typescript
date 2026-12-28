@@ -1,6 +1,8 @@
 # Parquet TypeScript — Read, write and stream Apache Parquet files
 
-Select columns, inspect row groups and process Parquet data one row at a time. Use the same package in Node.js, browsers and Workers with a compatible bundler.
+Select columns or nested struct fields, inspect row groups and process
+Parquet data one row at a time. Use the same package in Node.js, browsers
+and Workers with a compatible bundler.
 
 [![npm version][npm-version]][npm-package]
 [![weekly downloads][npm-downloads]][npm-package]
@@ -14,7 +16,12 @@ Select columns, inspect row groups and process Parquet data one row at a time. U
 [npm-package]: https://www.npmjs.com/package/parquet-typescript
 [license-file]: LICENSE
 
-Node.js 22.15+ · [`parquet-typescript` on npm](https://www.npmjs.com/package/parquet-typescript) · [Features](https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [`parquet-typescript` on npm][npm-package] ·
+[Features][features] · [Ecosystem][ecosystem] · [Apache 2.0](LICENSE)
+
+[features]:
+https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md
+[ecosystem]: https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs
 
 ## Quickstart
 
@@ -50,6 +57,11 @@ lines. To save the bytes to disk, follow the
 
 ## Inspect a file before reading rows
 
-Use `readParquetMetadata` to check row counts and `readParquetLayout` to inspect the physical schema. With a range reader, layout inspection requests the header, trailer and footer. [Stream a preview and set a footer budget](docs/range-reads.md).
+Use `readParquetMetadata` to check row counts and `readParquetLayout` to
+inspect the physical schema. With a range reader, layout inspection requests
+the header, trailer and footer.
+[Stream a preview and set a footer budget](docs/range-reads.md).
 
-[Reader and writer options](docs/api.md#read-options) · [Development](docs/development.md) · [Third-party notices](THIRD_PARTY_NOTICES)
+[Nested fields](docs/api.md#select-fields-inside-a-struct) ·
+[Reader and writer options](docs/api.md#read-options) ·
+[Development](docs/development.md) · [Third-party notices](THIRD_PARTY_NOTICES)

@@ -1,6 +1,4 @@
 import { readColumnBatches } from './public-batches.js';
-import type { ParquetColumnBatch } from './public-batches.js';
-export type { ParquetColumnBatch } from './public-batches.js';
 import { IcebergError } from './errors.js';
 import {
   decodeParquetFile,
@@ -12,8 +10,12 @@ import type { ParquetFilter } from './filter-types.js';
 import { prepareFilter } from './public-filter.js';
 import { FlatParquetRows } from './parquet/write/flat-rows.js';
 import { encodeParquet, ParquetBatchEncoder } from './parquet/write/index.js';
-import { emptySchema, readSchema, writeSchema } from './public-schema.js';
-import type { ParquetSchema } from './schema-types.js';
+import {
+  emptySchema, prepareProjection, readSchema, writeSchema,
+} from './public-schema.js';
+import type {
+  ParquetColumn, ParquetColumnBatch, ParquetSchema,
+} from './schema-types.js';
 import type { FileMetaData, SchemaTree } from './parquet/types.js';
 import type { RangeFile } from './io/range-file.js';
 import type {
@@ -27,6 +29,8 @@ import { hasBounds } from './metrics/bounds-values.js';
 import { copyWriteRow } from './write/copy-row.js';
 
 export type {
+  ParquetColumn,
+  ParquetColumnBatch,
   ParquetField,
   ParquetSchema,
   ParquetType,
@@ -40,7 +44,8 @@ export type ParquetReadLimits = ParquetReadLimitOptions &
   ParquetReadAheadLimitOptions & RangeReadLimitOptions;
 
 export interface ParquetReadOptions {
-  columns?: readonly string[];
+  /** Strings select literal names. Arrays select paths through structs. */
+  columns?: readonly ParquetColumn[];
   /** Filter before projection and limit using row-group and page statistics. */
   filter?: ParquetFilter;
   limit?: number | bigint;
@@ -78,7 +83,7 @@ export interface ParquetWriteOptions {
 
 function readOptions(
   options: ParquetReadOptions, columnar = false,
-): ParquetFileReadOptions {
+) {
   const supported = new Set([
     'columns', 'filter', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency',
   ]);
@@ -89,18 +94,19 @@ function readOptions(
       );
     }
   }
-  const { columns, limit, signal, readLimits, rowGroupConcurrency } = options;
-  if (columns && new Set(columns).size !== columns.length) {
-    throw new IcebergError('INVALID_ARGUMENT', 'Repeated column in projection');
-  }
+  const { limit, signal, readLimits, rowGroupConcurrency } = options;
+  const projection = prepareProjection(options.columns);
+  const columns = projection?.names;
   const filter = options.filter === undefined
     ? undefined : prepareFilter(options.filter, columns, columnar);
-  return {
+  const settings: ParquetFileReadOptions = {
     ...(filter && {
       parquetPruning: filter.pruning,
       selectRow: filter.selectRow,
     }),
-    ...((filter || columns?.length === 0) && { parquetFooterWindow: 8 }),
+    ...((filter || columns?.length === 0 || projection?.nested) &&
+      { parquetFooterWindow: 8 }),
+    ...(projection?.nested && { parquetExactRanges: true }),
     ...(limit !== undefined && { limit }),
     ...(signal && { parquetReadSignal: signal }),
     ...(readLimits && { readLimits }),
@@ -115,11 +121,14 @@ function readOptions(
           'CORRUPT_DATA', 'Parquet reader did not provide its schema',
         );
       }
-      const schema = readSchema(tree, filter?.columns ?? columns);
+      const schema = readSchema(
+        tree, filter?.columns ?? columns, projection?.nested,
+      );
       filter?.bind(schema);
       return schema;
     },
   };
+  return { settings, columns };
 }
 
 /** A length-based source shared by the file, metadata and streaming readers. */
@@ -251,7 +260,7 @@ export function readParquet(
   return decodeParquetFileRows(
     asRangeFile(input),
     emptySchema,
-    readOptions(options),
+    readOptions(options).settings,
   );
 }
 
@@ -260,7 +269,7 @@ export function streamParquet(
   options: ParquetReadOptions = {},
 ): AsyncIterable<Record<string, unknown>> {
   return decodeParquetFile(
-    asRangeFile(file), emptySchema, readOptions(options),
+    asRangeFile(file), emptySchema, readOptions(options).settings,
   );
 }
 
@@ -276,9 +285,9 @@ export function streamParquetBatches(
 ): AsyncGenerator<ParquetColumnBatch, void, unknown> {
   const { batchRows = 8192, ...read } = options;
   checkBatchRows(batchRows);
+  const { settings, columns } = readOptions(read, true);
   return readColumnBatches(
-    asRangeFile(file), emptySchema, readOptions(read, true),
-    batchRows, read.columns,
+    asRangeFile(file), emptySchema, settings, batchRows, columns,
   );
 }
 

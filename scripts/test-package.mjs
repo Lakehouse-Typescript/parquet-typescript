@@ -43,6 +43,16 @@ if (selected.length !== 1 || selected[0].value !== 1.25 ||
     'id' in selected[0]) {
   throw new Error('Unexpected filtered Parquet result');
 }
+const nested = writeParquet([{
+  name: 'event', type: { type: 'struct', fields: [
+    { name: 'id', type: 'int' }, { name: 'note', type: 'string' },
+  ] },
+}], [{ event: { id: 7, note: 'purchase' } }]);
+const [row] = await readParquet(nested, { columns: [['event', 'id']] });
+if (!row.event || typeof row.event !== 'object' || !('id' in row.event) ||
+    row.event.id !== 7 || 'note' in row.event) {
+  throw new Error('Unexpected nested Parquet projection');
+}
 `;
 
 async function checkBrowser(installed) {

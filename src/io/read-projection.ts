@@ -94,6 +94,8 @@ interface ParquetReadScheduling {
   [readAheadDemand]?: ReadAheadDemand;
   parquetFilePrefix?: number | undefined;
   parquetFooterWindow?: number;
+  /** Keep unselected sibling chunks out of merged range requests. */
+  parquetExactRanges?: true;
   parquetMergeLeadingRange?: true;
   parquetReadWhole?: boolean;
   parquetRowGroupConcurrency?: number;
