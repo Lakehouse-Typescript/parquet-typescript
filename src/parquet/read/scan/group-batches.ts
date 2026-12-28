@@ -176,7 +176,7 @@ export function parquetGroupReader({
     if (pages) {
       return pages;
     }
-    if (pages === undefined && selective?.active) {
+    if (pages === undefined && selective) {
       const batches = await selective.read(entry, group, project, retention);
       if (batches) {
         return batches;

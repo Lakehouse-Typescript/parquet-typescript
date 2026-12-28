@@ -236,6 +236,32 @@ test('projects matching rows in order across groups and uneven page boundaries',
   }
 });
 
+test('keeps pruning sparse groups after a dense group', async () => {
+  const rows = Array.from({ length: 6144 }, (_, id) => ({
+    key: id < 768 ? id % 2 : id % 2 * 4,
+    payload: new Uint8Array(512).fill(id % 251),
+  }));
+  rows[4567].key = 1;
+  const bytes = writeParquet([
+    { name: 'key', type: 'int', required: true },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 64,
+    rowGroupSizeBytes: 512 * 1024,
+    columnEncodings: { key: 'plain', payload: 'plain' },
+  });
+  const { metadata } = await readParquetLayout(bytes);
+  assert.ok(metadata.row_groups.length >= 4);
+  const options = {
+    columns: ['payload'], filter: { column: 'key', op: 'eq', value: 1 },
+  };
+  const expected = rows.filter(row => row.key === 1)
+    .map(({ payload }) => ({ payload }));
+  const file = countedFile(bytes);
+  assert.deepEqual(await readParquet(file, options), expected);
+  assert.ok(file.fetched < bytes.length / 2, 'read ' + file.fetched);
+});
+
 test('falls back to a full projection for dense keys without rereading the key', async () => {
   const rows = Array.from({ length: 2048 }, (_, id) => ({
     key: id % 2, payload: new Uint8Array(256).fill(id % 251),

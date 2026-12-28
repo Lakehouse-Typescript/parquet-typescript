@@ -119,7 +119,6 @@ interface SelectiveReadOptions {
 }
 
 interface SelectiveRead {
-  active: boolean;
   read(
     entry: ParquetRowGroup,
     group: RowGroup,
@@ -147,8 +146,7 @@ export function selectiveParquetReader({
   let filterLayout: ParquetReadLayout | undefined;
   let projectedLayout: ParquetReadLayout | undefined;
   let filterProject: ParquetRowProjection | undefined;
-  const read: SelectiveRead = {
-    active: true,
+  return {
     async read({ group: originalGroup, index, length }, group, project,
       retention,
     ) {
@@ -200,8 +198,8 @@ export function selectiveParquetReader({
           );
         }
       }
-      // Reuse the predicate column when the group needs a full read.
-      read.active = false;
+      // Reuse the predicate column for this group. The next group may be
+      // sparse even if this one needs a full read.
       const projected = await readParquetGroupChunks(
         source, projection, projectedLayout, projectedGroup, index, length,
         undefined, retention,
@@ -214,5 +212,4 @@ export function selectiveParquetReader({
       ];
     },
   };
-  return read;
 }
