@@ -342,6 +342,9 @@ function temporalParquetPrimitive(
 ): Primitive | undefined {
   switch (logical?.type ?? converted) {
     case 'TIME':
+      if (logical?.type === 'TIME' && logical.unit === 'NANOS') {
+        return 'time_ns';
+      }
       if (
         logical?.type === 'TIME' &&
         !logical.isAdjustedToUTC &&

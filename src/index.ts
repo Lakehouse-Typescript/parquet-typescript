@@ -1,3 +1,6 @@
+import { readColumnBatches } from './public-batches.js';
+import type { ParquetColumnBatch } from './public-batches.js';
+export type { ParquetColumnBatch } from './public-batches.js';
 import { IcebergError } from './errors.js';
 import {
   decodeParquetFile,
@@ -73,7 +76,9 @@ export interface ParquetWriteOptions {
   bloomFilterColumns?: readonly string[];
 }
 
-function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
+function readOptions(
+  options: ParquetReadOptions, columnar = false,
+): ParquetFileReadOptions {
   const supported = new Set([
     'columns', 'filter', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency',
   ]);
@@ -89,7 +94,7 @@ function readOptions(options: ParquetReadOptions): ParquetFileReadOptions {
     throw new IcebergError('INVALID_ARGUMENT', 'Repeated column in projection');
   }
   const filter = options.filter === undefined
-    ? undefined : prepareFilter(options.filter, columns);
+    ? undefined : prepareFilter(options.filter, columns, columnar);
   return {
     ...(filter && {
       parquetPruning: filter.pruning,
@@ -259,6 +264,32 @@ export function streamParquet(
   );
 }
 
+export interface ParquetBatchReadOptions extends ParquetReadOptions {
+  /** Maximum rows per batch. Defaults to 8192. */
+  batchRows?: number;
+}
+
+/** Read independent column vectors in file order. */
+export function streamParquetBatches(
+  file: ParquetInput,
+  options: ParquetBatchReadOptions = {},
+): AsyncGenerator<ParquetColumnBatch, void, unknown> {
+  const { batchRows = 8192, ...read } = options;
+  checkBatchRows(batchRows);
+  return readColumnBatches(
+    asRangeFile(file), emptySchema, readOptions(read, true),
+    batchRows, read.columns,
+  );
+}
+
+function checkBatchRows(batchRows: number): void {
+  if (!Number.isSafeInteger(batchRows) || batchRows < 1) {
+    throw new IcebergError(
+      'INVALID_ARGUMENT', 'batchRows must be a positive safe integer',
+    );
+  }
+}
+
 function writeProperties(
   schema: ParquetSchema, options: ParquetWriteOptions,
 ): Record<string, string> {
@@ -335,11 +366,7 @@ export async function* writeParquetStream(
   options: ParquetStreamWriteOptions = {},
 ): AsyncGenerator<Uint8Array> {
   const batchRows = options.batchRows ?? 8192;
-  if (!Number.isSafeInteger(batchRows) || batchRows < 1) {
-    throw new IcebergError(
-      'INVALID_ARGUMENT', 'batchRows must be a positive safe integer',
-    );
-  }
+  checkBatchRows(batchRows);
   options.signal?.throwIfAborted();
   const internalSchema = writeSchema(schema);
   const properties = writeProperties(schema, options);

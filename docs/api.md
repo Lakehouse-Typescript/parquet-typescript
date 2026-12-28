@@ -98,6 +98,25 @@ You can also pass this source to `readParquet` to collect the rows in an
 array. For an HTTP source, send a byte range request from `offset` through
 `offset + length - 1`. Pass `signal` to your HTTP request.
 
+## Read column batches
+
+Use `streamParquetBatches` for analytics that consume whole columns. Each
+batch owns its vectors and contains at most `batchRows` rows (default 8192).
+The reader uses column cursors where available. Required integer projections
+can produce `Int32Array` vectors. Other vectors use arrays of decoded values.
+Filtering, projection, limits, range reads and cancellation work like
+`streamParquet`. An empty projection still provides the matching row count.
+
+```ts
+import { streamParquetBatches } from 'parquet-typescript';
+
+for await (const { columns, rowCount } of streamParquetBatches(bytes, {
+  columns: ['id'], batchRows: 4096,
+})) {
+  console.log(rowCount, columns.id?.[0]);
+}
+```
+
 ## Filter rows before reading the result
 
 Pass the same `filter` to `readParquet` or `streamParquet`. This query returns
@@ -230,8 +249,11 @@ the file that describes its columns and row groups.
 | Timestamp | `bigint` in microseconds or nanoseconds, based on precision |
 | Legacy INT96 timestamp | `bigint` in microseconds |
 
-The reader can also read LZO-compressed pages. Time-of-day values are supported
-with millisecond or microsecond precision and returned as microseconds.
+The reader can also read LZO-compressed pages. A millisecond or microsecond
+time of day reads as a `bigint` in microseconds since midnight. A nanosecond
+time of day reads as a `bigint` in nanoseconds since midnight. Use `time` or
+`time_ns` respectively to write these values or compare clock strings such as
+`'23:59:59.999999999'` with a nanosecond column.
 
 ## Write options
 

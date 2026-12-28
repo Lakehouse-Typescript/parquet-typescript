@@ -1,0 +1,80 @@
+# Parquet range reads and file inspection
+
+[Quick start](../README.md) · [Stream a preview](#stream-a-preview) · [Inspect a file before reading rows](#inspect-a-file-before-reading-rows)
+
+## Stream a preview
+
+Append this code to the [in-memory example](../README.md#quickstart). `streamParquet` accepts a
+range reader and yields rows as you iterate. Here the reader serves slices
+of the existing bytes. The projection and limit return just `started`.
+
+```js
+import { streamParquet } from 'parquet-typescript';
+
+const file = {
+  size: bytes.length,
+  readRange(offset, length) {
+    return bytes.subarray(offset, offset + length);
+  },
+};
+const preview = streamParquet(file, { columns: ['message'], limit: 1 });
+for await (const row of preview) {
+  console.log(row.message);
+}
+```
+
+All four readers accept a `Uint8Array`, an `ArrayBuffer` or a `RangeSource`
+like `file` above. The same adapter works with Arrow IPC and Avro files.
+Start at a zero-based byte offset and return exactly `length` bytes as a
+`Uint8Array` or a promise for one. For remote reads, forward the optional
+third argument, `signal`, to the storage client. Parquet also accepts
+`read(offset, length)` and uses it when both methods are present.
+
+## Inspect a file before reading rows
+
+Use `readParquetLayout(file, options)` for physical schema inspection. The
+result exposes `tree.children` in file order and `metadata.row_groups` for scan
+planning. With a range reader it requests only the header, trailer and footer.
+It uses the same byte limits and abort signal as `readParquetMetadata`.
+
+To set a footer budget, pass bytes or a range reader as `file`.
+
+```js
+import { readParquetMetadata } from 'parquet-typescript';
+
+const readLimits = { parquetFooterBytes: 1048576 };
+const metadata = await readParquetMetadata(file, { readLimits });
+```
+
+The result reports `rowCount` as a bigint,
+`footerBytes` as a number and each row group's row count and uncompressed
+size. The footer budget applies to the serialized metadata. Use `limit` on
+`readParquet` or `streamParquet` to bound the rows decoded afterward.
+
+## Narrow caught errors
+
+Import `isParquetError` from `parquet-typescript` or
+`parquet-typescript/errors`. `isParquetError(error, 'CORRUPT_DATA')` narrows
+`error.icebergCode` to `'CORRUPT_DATA'`. Pass several values to match any of
+them, or just `error` to match the class.
+
+## Development
+
+Build and check the package from a local checkout.
+
+```sh
+npm install
+npm run build
+npm test
+```
+
+### Validate a range adapter
+
+Use the same source for metadata, layout, row and stream reads. Each request
+expects exactly the requested byte count. A short or oversized response
+reports `INVALID_RESPONSE` at the storage boundary.
+
+```sh
+npm run build
+node --test test/public-metadata.test.mjs
+```

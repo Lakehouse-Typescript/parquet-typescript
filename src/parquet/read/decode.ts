@@ -74,13 +74,13 @@ function selectParquetBatch(
     visibleRows(input, input.rowCount ?? Infinity, undefined, select);
 }
 
-async function* readBatches(
+export async function* readParquetInputs(
   ranges: RangeFile,
   schema: Schema,
   options: ParquetFileReadOptions,
   bufferSmallGroups = false,
   prepared?: AsyncIterable<RowBatch, void, unknown>,
-): AsyncGenerator<{ [scanRowBatch]: RowBatch }, void, unknown> {
+) {
   options.parquetReadSignal?.throwIfAborted();
   const { limit, selectRow, ...projection } = options;
   let remaining: ScanRowLimit | undefined;
@@ -117,8 +117,20 @@ async function* readBatches(
     bufferSmallGroups,
   );
   for await (const input of batches) {
-    const batch = selectRow
-      ? selectParquetBatch(input, selectRow, projection) : input;
+    yield { input, remaining };
+    if (remaining?.remaining === 0) {
+      return;
+    }
+  }
+}
+
+async function* readBatches(
+  ...args: Parameters<typeof readParquetInputs>
+): AsyncGenerator<{ [scanRowBatch]: RowBatch }, void, unknown> {
+  const options = args[2];
+  for await (const { input, remaining } of readParquetInputs(...args)) {
+    const batch = options.selectRow
+      ? selectParquetBatch(input, options.selectRow, options) : input;
     const count = batch.rowCount;
     if (remaining && count !== undefined && count <= remaining.remaining) {
       yield { [scanRowBatch]: batch };
@@ -127,9 +139,6 @@ async function* readBatches(
       yield {
         [scanRowBatch]: remaining ? takeBatchRows(batch, remaining) : batch,
       };
-    }
-    if (remaining?.remaining === 0) {
-      return;
     }
   }
 }

@@ -51,7 +51,8 @@ export function primitiveValue(
     case 'date':
       return parseDate(value);
     case 'time':
-      return parseTime(value);
+    case 'time_ns':
+      return parseTime(value, type === 'time_ns');
     case 'timestamp':
     case 'timestamptz':
     case 'timestamp_ns':

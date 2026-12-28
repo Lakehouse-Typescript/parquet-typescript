@@ -17,6 +17,10 @@ npm run test:package
   It checks the TypeScript types and the Node, browser, Worker, and workerd
   package exports.
 
+For a live, two-way nanosecond time check, install PyArrow in your Python
+environment and run `python3 scripts/check-time-nanos.py` after the build.
+It compares the exact 64-bit values for both writers.
+
 ## Test in a browser
 
 Install Chromium with Playwright. Then run the package check in Chromium

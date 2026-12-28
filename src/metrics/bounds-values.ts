@@ -21,6 +21,7 @@ const shortInt = new Set(['int', 'date']);
 const longInt = new Set([
   'long',
   'time',
+  'time_ns',
   'timestamp',
   'timestamptz',
   'timestamp_ns',
@@ -124,6 +125,7 @@ export function compareValues(type: Primitive, a: unknown, b: unknown): number {
     case 'long':
     case 'date':
     case 'time':
+    case 'time_ns':
     case 'timestamp':
     case 'timestamptz':
     case 'timestamp_ns':
@@ -188,6 +190,7 @@ export function encodeSingleValue(type: Primitive, input: unknown): Uint8Array {
     }
     case 'long':
     case 'time':
+    case 'time_ns':
     case 'timestamp':
     case 'timestamptz':
     case 'timestamp_ns':

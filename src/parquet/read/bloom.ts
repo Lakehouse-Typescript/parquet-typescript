@@ -334,7 +334,7 @@ function integerProbe(
   } else if (
     field === 'int' ||
     field === 'long' ||
-    (field === 'time' && physical === 'INT64')
+    ((field === 'time' || field === 'time_ns') && physical === 'INT64')
   ) {
     raw = (_, value) => bloomInteger(value);
   } else {

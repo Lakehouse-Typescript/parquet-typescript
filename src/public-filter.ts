@@ -379,6 +379,7 @@ function bindScalar(
 /** Bind names to physical field IDs once, when the footer has been read. */
 export function prepareFilter(
   filter: ParquetFilter, columns: readonly string[] | undefined,
+  columnar = false,
 ) {
   const names = new Set<string>();
   const equality = new Set<string>();
@@ -426,7 +427,7 @@ export function prepareFilter(
       if (!bound.matches(row)) {
         return;
       }
-      if (!template || !output) {
+      if (columnar || !template || !output) {
         return row;
       }
       const result: Row = { ...template };

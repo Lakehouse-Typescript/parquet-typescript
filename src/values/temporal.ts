@@ -85,10 +85,10 @@ export function bloomEpochDay(
   return time % units === 0n ? time / units : undefined;
 }
 
-export function parseTime(value: unknown): bigint {
+export function parseTime(value: unknown, nanos = false): bigint {
   if (typeof value === 'number' || typeof value === 'bigint') {
     const n = asLong(value, 'time');
-    if (n < 0n || n >= MICROS_PER_DAY) {
+    if (n < 0n || n >= (nanos ? NANOS_PER_DAY : MICROS_PER_DAY)) {
       throw new IcebergError(
         'INVALID_ARGUMENT',
         'Time must fall within the day',
@@ -96,7 +96,7 @@ export function parseTime(value: unknown): bigint {
     }
     return n;
   }
-  return parseClock(string(value, 'time'), 6, 'time');
+  return parseClock(string(value, 'time'), nanos ? 9 : 6, 'time');
 }
 
 function parseClock(text: string, digits: number, label: string): bigint {
@@ -160,6 +160,7 @@ export function parseTimestamp(type: string, value: unknown): bigint {
 export type TemporalLiteralType =
   | 'date'
   | 'time'
+  | 'time_ns'
   | 'timestamp'
   | 'timestamptz'
   | 'timestamp_ns'
@@ -171,6 +172,7 @@ export function isTemporalLiteralType(
   return (
     type === 'date' ||
     type === 'time' ||
+    type === 'time_ns' ||
     type === 'timestamp' ||
     type === 'timestamptz' ||
     type === 'timestamp_ns' ||
@@ -205,8 +207,9 @@ export function canonicalTemporalLiteral(
   if (type === 'date') {
     return formatDate(BigInt(parseDate(value)));
   }
-  if (type === 'time') {
-    return formatClock(parseTime(value), 6);
+  if (type === 'time' || type === 'time_ns') {
+    const nanos = type === 'time_ns';
+    return formatClock(parseTime(value, nanos), nanos ? 9 : 6);
   }
   const digits = type.endsWith('_ns') ? 9 : 6;
   const unitsPerDay = SECONDS_PER_DAY * 10n ** BigInt(digits);

@@ -6,6 +6,7 @@ export const icebergPrimitiveNames = Object.freeze({
   double: true,
   date: true,
   time: true,
+  time_ns: true,
   timestamp: true,
   timestamptz: true,
   timestamp_ns: true,

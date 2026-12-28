@@ -118,14 +118,15 @@ function primitiveElement(
         },
       ];
     case 'time':
+    case 'time_ns':
       return [
         {
           ...base,
           type: 'INT64',
-          converted_type: 'TIME_MICROS',
+          ...(type === 'time' && { converted_type: 'TIME_MICROS' }),
           logical_type: {
             type: 'TIME',
-            unit: 'MICROS',
+            unit: type === 'time_ns' ? 'NANOS' : 'MICROS',
             isAdjustedToUTC: false,
           },
         },
