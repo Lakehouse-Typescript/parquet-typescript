@@ -72,11 +72,16 @@ function matchesOrder(op: Comparison['op'], order: number): boolean {
   }
 }
 
-// These decoded values and their validated literals have the same JS
-// representation. Binary and logical types still use the typed comparator.
+// Public reads and validated literals both format decimals at the column's
+// scale and UUIDs in lowercase. Compare those canonical strings directly.
+function canonicalText(type: Primitive): boolean {
+  return type === 'uuid' || type.startsWith('decimal(');
+}
+
 function directEquality(type: Primitive): boolean {
   return type === 'int' || type === 'long' || type === 'string' ||
-    type === 'float' || type === 'double' || type === 'boolean';
+    type === 'float' || type === 'double' || type === 'boolean' ||
+    canonicalText(type);
 }
 
 function comparison(
@@ -149,7 +154,9 @@ function membership(
     }
     return start;
   }
-  const members = targets.length >= hashThreshold && directEquality(type)
+  // Even a short binary search would parse decimal or UUID text at every step.
+  const members = canonicalText(type) ||
+    (targets.length >= hashThreshold && directEquality(type))
     ? new Set<unknown>(targets) : undefined;
   function matchesValue(input: unknown) {
     if (members) {

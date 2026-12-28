@@ -115,6 +115,35 @@ test('IN uses scalar equality for binary, decimal and unsigned values', async ()
   }), [{ u32: 4294967295 }]);
 });
 
+test('decimal and UUID lookups normalize both literals and file values', async () => {
+  const a = 'ba5eba11-90ab-4def-abcd-0123456789ab';
+  const b = 'ebcd1234-abcd-4321-9876-0123456789ab';
+  const bytes = writeParquet([
+    { name: 'id', type: 'int' },
+    { name: 'price', type: 'decimal(24,2)' },
+    { name: 'key', type: 'uuid' },
+  ], [
+    { id: 0, price: '-0.00', key: a.toUpperCase() },
+    { id: 1, price: null, key: null },
+    { id: 2, price: '-12.30', key: b },
+    { id: 3, price: '9007199254740993.01', key: a },
+    { id: 4, price: '9007199254740993.02', key: b },
+  ], { pageRowLimit: 2 });
+  for (const [filter, ids] of [
+    [{ column: 'price', op: 'eq', value: '-123e-1' }, [2]],
+    [{ column: 'price', op: 'in',
+      values: [0n, '-0', '09007199254740993.010'] }, [0, 3]],
+    [{ column: 'key', op: 'eq', value: a.toUpperCase() }, [0, 3]],
+    [{ column: 'key', op: 'in', values: [b.toUpperCase(), b] }, [2, 4]],
+  ]) {
+    const options = { filter, columns: ['id'] };
+    const expected = ids.map(id => ({ id }));
+    assert.deepEqual(await readParquet(bytes, options), expected);
+    const stream = streamParquet(source(bytes), options);
+    assert.deepEqual(await Array.fromAsync(stream), expected);
+  }
+});
+
 test('distinguishes NaN from null and treats signed zeros as equal', async () => {
   const bytes = writeParquet([
     { name: 'id', type: 'int' }, { name: 'x', type: 'double' },
