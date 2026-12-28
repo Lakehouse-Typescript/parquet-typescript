@@ -6,7 +6,8 @@
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/parquet-typescript.git"
   },
-  "homepage": "https://github.com/Lakehouse-Typescript/parquet-typescript",
+  "homepage":
+    "https://github.com/Lakehouse-Typescript/parquet-typescript#readme",
   "bugs": {
     "url": "https://github.com/Lakehouse-Typescript/parquet-typescript/issues"
   },
@@ -56,7 +57,8 @@
   "files": [
     "dist",
     "THIRD_PARTY_NOTICES",
-    "docs"
+    "docs",
+    "FEATURES.md"
   ],
   "scripts": {
     "lint": "npm run lint:code && npm run lint:lines && npm run lint:checks",

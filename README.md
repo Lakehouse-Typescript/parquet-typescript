@@ -4,6 +4,10 @@ Select columns or nested struct fields, inspect row groups and process
 Parquet data one row at a time. Use the same package in Node.js, browsers
 and Workers with a compatible bundler.
 
+Node.js 22.15+ · [`parquet-typescript` on npm][npm-package] ·
+[Quick start](#quick-start) · [Features][features] · [Ecosystem][ecosystem] ·
+[Apache 2.0](LICENSE)
+
 [![npm version][npm-version]][npm-package]
 [![weekly downloads][npm-downloads]][npm-package]
 [![license][npm-license]][license-file]
@@ -16,22 +20,21 @@ and Workers with a compatible bundler.
 [npm-package]: https://www.npmjs.com/package/parquet-typescript
 [license-file]: LICENSE
 
-Node.js 22.15+ · [`parquet-typescript` on npm][npm-package] ·
-[Features][features] · [Ecosystem][ecosystem] · [Apache 2.0](LICENSE)
-
 [features]:
 https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md
 [ecosystem]: https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs
 
-## Quickstart
+<a id="quickstart"></a>
+
+## Quick start
 
 ```sh
 npm install parquet-typescript
 ```
 
 Save this as `example.mjs` in your app. It writes two rows to Parquet bytes in
-memory, then reads only the `message` column. Selecting columns at read time
-lets the reader skip decoding `id`.
+memory, then reads the `message` column. Selecting columns at read time
+keeps decoding focused on the values you request.
 
 ```js
 import { readParquet, writeParquet } from 'parquet-typescript';
