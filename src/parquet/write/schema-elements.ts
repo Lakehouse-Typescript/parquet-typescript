@@ -3,7 +3,7 @@ import { fileFields } from '../../values/file.js';
 import { geospatialType } from '../../geospatial/index.js';
 import { decimalParts, fixedSize } from '../../metadata/schema.js';
 import type { IcebergType } from '../../metadata/types.js';
-import { signedBytes } from '../../values/conversion.js';
+import { decimalByteWidth } from '../../values/conversion.js';
 import type { SchemaElement } from '../types.js';
 
 export function element(
@@ -247,7 +247,7 @@ function specialPrimitive(
         logical_type: { type: 'DECIMAL', precision, scale },
         type: physicalType,
         ...(physicalType === 'FIXED_LEN_BYTE_ARRAY' &&
-          { type_length: signedBytes(10n ** BigInt(precision) - 1n).length }),
+          { type_length: decimalByteWidth(precision) }),
       },
     ];
   }

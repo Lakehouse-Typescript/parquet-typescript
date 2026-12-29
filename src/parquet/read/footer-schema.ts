@@ -159,6 +159,36 @@ function fileLogicalType(type: WireStruct): { type: 'FILE' } {
   return { type: 'FILE' };
 }
 
+function decimalCapacity(element: SchemaElement): number {
+  switch (element.type) {
+    case 'INT32': return 9;
+    case 'INT64': return 18;
+    case 'BYTE_ARRAY': return Infinity;
+    case 'FIXED_LEN_BYTE_ARRAY': {
+      const width = element.type_length ?? 0;
+      // Reserve one sign bit and count complete base-ten digits.
+      return Number.isSafeInteger(width)
+        ? Math.floor((8 * width - 1) * Math.log10(2)) : 0;
+    }
+    default: return 0;
+  }
+}
+
+function checkDecimal(element: SchemaElement): void {
+  const logical = element.logical_type;
+  const { precision, scale } = logical?.type === 'DECIMAL' ? logical : element;
+  if (
+    precision === undefined || !Number.isSafeInteger(precision) ||
+    precision < 1 || precision > decimalCapacity(element) ||
+    scale === undefined || !Number.isSafeInteger(scale) ||
+    scale < 0 || scale > precision
+  ) {
+    throw new IcebergError(
+      'CORRUPT_DATA', `Invalid Parquet decimal for field ${element.name}`,
+    );
+  }
+}
+
 export function schemaElement(wire: WireStruct): SchemaElement {
   const type =
     wire[SchemaElementField.type] === undefined
@@ -183,7 +213,7 @@ export function schemaElement(wire: WireStruct): SchemaElement {
   const annotation = wire[SchemaElementField.logicalType];
   const logical = logicalType(annotation);
   const unsupportedLogicalType = annotation !== undefined && !logical;
-  return {
+  const element: SchemaElement = {
     name: string(wire[SchemaElementField.name], 'schema name'),
     ...(type && { type }),
     ...(repetition && { repetition_type: repetition }),
@@ -196,4 +226,11 @@ export function schemaElement(wire: WireStruct): SchemaElement {
     precision: optionalNumber(wire[SchemaElementField.precision]),
     field_id: optionalNumber(wire[SchemaElementField.fieldId]),
   };
+  if ((logical?.type ?? element.converted_type) === 'DECIMAL') {
+    if (!logical && wire[SchemaElementField.scale] === undefined) {
+      element.scale = 0;
+    }
+    checkDecimal(element);
+  }
+  return element;
 }

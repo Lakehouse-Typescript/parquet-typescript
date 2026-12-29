@@ -1,5 +1,7 @@
 import { IcebergError } from '../../errors.js';
-import { decimalParts, fixedSize } from '../../metadata/schema.js';
+import {
+  decimalParts, fixedSize, maxDecimalPrecision,
+} from '../../metadata/schema.js';
 import type { Field, Primitive } from '../../metadata/types.js';
 import type { ParquetReadProjection } from '../../io/read-projection.js';
 import { parquetDecoderElement } from './values.js';
@@ -403,6 +405,11 @@ function decimalParquetPrimitive(
   const s = logical?.type === 'DECIMAL' ? logical.scale : scale;
   if (p === undefined || s === undefined || s < 0) {
     return;
+  }
+  if (p > maxDecimalPrecision) {
+    throw new IcebergError(
+      'UNSUPPORTED_FEATURE', `Unsupported Parquet decimal precision ${p}`,
+    );
   }
   const decimal: Primitive = `decimal(${p},${s})`;
   if (decimalParts(decimal)) {

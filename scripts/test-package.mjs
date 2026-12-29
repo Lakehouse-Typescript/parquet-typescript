@@ -53,6 +53,15 @@ if (!row.event || typeof row.event !== 'object' || !('id' in row.event) ||
     row.event.id !== 7 || 'note' in row.event) {
   throw new Error('Unexpected nested Parquet projection');
 }
+const amount = '-' + '9'.repeat(72) + '.1234';
+const payments = writeParquet([{ name: 'amount', type: 'decimal(76,4)' }],
+  [{ amount }, { amount: '0' }]);
+const matches = await readParquet(payments, {
+  filter: { column: 'amount', op: 'eq', value: amount },
+});
+if (matches.length !== 1 || matches[0].amount !== amount) {
+  throw new Error('Unexpected packaged decimal result');
+}
 `;
 
 async function checkBrowser(installed) {

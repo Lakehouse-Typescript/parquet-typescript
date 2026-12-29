@@ -21,6 +21,9 @@ For a live, two-way nanosecond time check, install PyArrow in your Python
 environment and run `python3 scripts/check-time-nanos.py` after the build.
 It compares the exact 64-bit values for both writers.
 
+Run `python3 scripts/check-decimal256.py` in the same environment to exchange
+signed decimals at every precision from 39 to 76 with both writers.
+
 ## Test in a browser
 
 Install Chromium with Playwright. Then run the package check in Chromium

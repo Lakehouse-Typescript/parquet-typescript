@@ -24,6 +24,8 @@
 
 - [Write Bloom filters](docs/api.md#write-bloom-filters-for-key-lookups) for
   selected columns with either writer to speed up equality and IN lookups.
+- [Keep decimal values exact](docs/api.md#keep-decimal-values-exact) through
+  76 digits of precision when exchanging data with Arrow Decimal256.
 - Write Parquet in TypeScript or JavaScript and read local files in Node.js.
 - Check the resulting row counts and row-group sizes through the metadata API.
 

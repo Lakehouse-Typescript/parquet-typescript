@@ -303,6 +303,28 @@ the file that describes its columns and row groups.
 | Timestamp | `bigint` in microseconds or nanoseconds, based on precision |
 | Legacy INT96 timestamp | `bigint` in microseconds |
 
+### Keep decimal values exact
+
+Use `decimal(precision,scale)` with 1 to 76 digits of precision and a scale
+from zero through the precision. Both writers accept decimal strings and
+whole-number `bigint` values. Read results use strings with the declared
+number of fractional digits. Use the same input forms for filter values.
+
+```ts
+const account = '170141183460469231731687303715884105727';
+const payments = writeParquet([
+  { name: 'account', type: 'decimal(39,0)' },
+  { name: 'amount', type: 'decimal(60,4)' },
+], [{ account, amount: '-9007199254740993.01' }]);
+
+const [payment] = await readParquet(payments, {
+  filter: { column: 'account', op: 'eq', value: account },
+});
+console.log(payment.amount); // '-9007199254740993.0100'
+```
+
+### Maps and times
+
 A [key-only Parquet map][parquet-maps] reads as a JavaScript `Map` with
 `null` for each value. An empty map reads as `new Map()`, and a null map
 reads as `null`.

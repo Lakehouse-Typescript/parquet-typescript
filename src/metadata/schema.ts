@@ -16,7 +16,8 @@ import {
 import type { Field, IcebergType, Primitive, Schema, TableMetadata }
   from './types.js';
 
-const maxDecimalPrecision = 38;
+// Standalone Parquet columns cover the full Arrow Decimal256 range.
+export const maxDecimalPrecision = 76;
 
 function boolean(value: unknown, label: string): asserts value is boolean {
   if (typeof value !== 'boolean') {
