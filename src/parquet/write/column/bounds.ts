@@ -65,8 +65,15 @@ export class Bounds {
     this.nans += page.nans;
   }
 
-  statistics(floating: boolean): ChunkStatistics {
+  statistics(floating: boolean, unsigned = false): ChunkStatistics {
     const { lower, upper, nulls, nans } = this;
+    if (unsigned) {
+      return {
+        null_count: BigInt(nulls),
+        ...(lower !== undefined && { min_value: signedWord(lower) }),
+        ...(upper !== undefined && { max_value: signedWord(upper) }),
+      };
+    }
     return {
       null_count: BigInt(nulls),
       ...(floating && { nan_count: BigInt(nans) }),
@@ -94,6 +101,31 @@ export function booleanBounds(
     bounds.lower = !sawFalse;
     bounds.upper = sawTrue;
   }
+}
+
+// UINT32 and UINT64 arrive as signed physical words. Compare logical values
+// through page merging and ordering, then restore their bits for the footer.
+export function unsignedBounds(
+  values: DecodedArray,
+  { start, end }: PageSpan,
+  page: Bounds,
+): void {
+  for (let i = start; i < end; i++) {
+    const value = values[i];
+    if (typeof value === 'number') {
+      page.add(value >>> 0);
+    } else if (typeof value === 'bigint') {
+      page.add(BigInt.asUintN(64, value));
+    } else {
+      page.add(value);
+    }
+  }
+}
+
+function signedWord(value: Bound): Bound {
+  return typeof value === 'bigint'
+    ? BigInt.asIntN(64, value)
+    : Number(value) | 0;
 }
 
 export function int32Bounds(

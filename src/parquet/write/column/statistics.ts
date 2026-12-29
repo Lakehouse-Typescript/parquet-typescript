@@ -2,7 +2,7 @@ import type { DecodedArray, ParquetType } from '../../types.js';
 import type { ColumnEncoder, PageColumnIndex } from '../types.js';
 import { parquetStatistic } from '../values.js';
 import {
-  booleanBounds, Bounds, compare, floatingBounds, int32Bounds,
+  booleanBounds, Bounds, compare, floatingBounds, int32Bounds, unsignedBounds,
 } from './bounds.js';
 import type { ColumnEncoding, EncodedPage } from './encoding.js';
 import type { PageSpan } from './pages.js';
@@ -14,6 +14,7 @@ type ColumnIndex = PageColumnIndex & { null_counts: bigint[] };
 export class ColumnStatistics {
   private readonly bounds = new Bounds();
   private readonly floating: boolean;
+  private readonly unsigned: boolean;
   private dictionaryPages: Uint32Array | undefined;
   private index: ColumnIndex | undefined;
   private previous: Bounds | undefined;
@@ -27,6 +28,13 @@ export class ColumnStatistics {
     private readonly encoding: ColumnEncoding,
   ) {
     this.floating = type === 'FLOAT' || type === 'DOUBLE';
+    const { logical_type: logical, converted_type: converted } = column.element;
+    const width = type === 'INT32' ? 32 : 64;
+    this.unsigned = (type === 'INT32' || type === 'INT64') && (
+      logical?.type === 'INTEGER'
+        ? !logical.isSigned && logical.bitWidth === width
+        : converted === 'UINT_' + width
+    );
   }
 
   beginPage(): Bounds | undefined {
@@ -96,7 +104,10 @@ export class ColumnStatistics {
       constant, decimal, encoded, indexes, physicalDictionary, plainBinary,
       preparedUtf8,
     } = this.encoding;
-    if (adaptiveBounds) {
+    // Dictionary and delta shortcuts can carry signed physical extrema.
+    if (this.unsigned) {
+      unsignedBounds(this.values, span, page);
+    } else if (adaptiveBounds) {
       [page.lower, page.upper] = adaptiveBounds;
     } else if (asciiDelta) {
       asciiBounds(asciiDelta.values, start, end, nullCount, page);
@@ -145,7 +156,7 @@ export class ColumnStatistics {
       return;
     }
     const { element, statisticsTruncateLength } = this.column;
-    const summary = page.statistics(this.floating);
+    const summary = page.statistics(this.floating, this.unsigned);
     const nullPage = page.nulls === span.end - span.start;
     const min = parquetStatistic(
       element, summary.min_value, false, statisticsTruncateLength,
@@ -190,7 +201,7 @@ export class ColumnStatistics {
   }
 
   statistics() {
-    const stats = this.bounds.statistics(this.floating);
+    const stats = this.bounds.statistics(this.floating, this.unsigned);
     return this.omitUuidBounds() ? { null_count: stats.null_count } : stats;
   }
 
