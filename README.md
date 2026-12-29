@@ -1,8 +1,9 @@
-# Parquet TypeScript — Read, write and stream Apache Parquet files
+# Parquet TypeScript
 
-Select columns or nested struct fields, inspect row groups and process
-Parquet data one row at a time. Use the same package in Node.js, browsers
-and Workers with a compatible bundler.
+Write Apache Parquet files and read back just the columns or nested fields you
+need. Inspect row groups before a scan or stream rows one at a time. The
+package runs in Node.js and, with a compatible bundler, in browsers and
+Workers.
 
 Node.js 22.15+ · [`parquet-typescript` on npm][npm-package] ·
 [Quick start](#quick-start) · [Features][features] · [Ecosystem][ecosystem] ·
@@ -32,9 +33,8 @@ https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md
 npm install parquet-typescript
 ```
 
-Save this as `example.mjs` in your app. It writes two rows to Parquet bytes in
-memory, then reads the `message` column. Selecting columns at read time
-keeps decoding focused on the values you request.
+Save this as `example.mjs`. It writes two rows to memory, then reads only the
+`message` column. Both `id` values stay in the file.
 
 ```js
 import { readParquet, writeParquet } from 'parquet-typescript';
@@ -54,16 +54,30 @@ const rows = await readParquet(bytes, { columns: ['message'] });
 for (const row of rows) console.log(row.message);
 ```
 
-Run `node example.mjs`. You should see `started` and `finished` on separate
-lines. To save the bytes to disk, follow the
-[file example](docs/api.md#read-and-write-a-local-file).
+Run `node example.mjs` to see `started` and `finished` on separate lines. The
+[file example](docs/api.md#read-and-write-a-local-file) shows how to save the
+bytes to disk.
+
+## Read and write GeoParquet
+
+Convert a GeoJSON collection and select places by bounding box.
+
+```sh
+npx geoparquet from-geojson cities.geojson --covering -o cities.parquet
+npx geoparquet preview cities.parquet --bbox 13,52,14,53
+```
+
+The [GeoParquet guide](docs/geoparquet.md) covers the TypeScript API,
+streaming, spatial filters, coordinate systems and file validation.
 
 ## Inspect a file before reading rows
 
-Use `readParquetMetadata` to check row counts and `readParquetLayout` to
-inspect the physical schema. With a range reader, layout inspection requests
-the header, trailer and footer.
-[Stream a preview and set a footer budget](docs/range-reads.md).
+Use `readParquetMetadata` for row counts and `readParquetLayout` for the
+physical schema. With a range reader, `readParquetLayout` fetches just the
+header, trailer and footer.
+
+[Stream a preview and set a footer budget](docs/range-reads.md) to control
+how much data the reader fetches.
 
 [Nested fields](docs/api.md#select-fields-inside-a-struct) ·
 [Reader and writer options](docs/api.md#read-options) ·

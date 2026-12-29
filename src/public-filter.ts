@@ -1,4 +1,5 @@
 import { IcebergError } from './errors.js';
+import { spatialFilter } from './geo/spatial-filter.js';
 import type {
   ParquetReadProjection, ParquetValueFilter,
 } from './io/read-projection.js';
@@ -22,7 +23,7 @@ interface BoundFilter {
   mightMatch(metrics: PredicateMetrics): boolean;
 }
 
-type Lookup = (name: string) => Field;
+type Lookup = (name: string, child?: string) => Field;
 type BindFilter = (lookup: Lookup) => BoundFilter;
 type Choices = { column: string; values: Literal | Literal[] };
 type Prepared = BindFilter | Choices;
@@ -316,6 +317,13 @@ function prepare(
   }
   const { column } = filter;
   names.add(column);
+  if (op === 'bbox') {
+    checkKeys(filter, [
+      'op', 'column', 'bbox', 'covering', 'encoding', 'edges',
+    ]);
+    if (filter.covering !== undefined) {names.add(filter.covering);}
+    return spatialFilter(filter);
+  }
   if (op === 'is-null' || op === 'not-null' ||
       op === 'is-nan' || op === 'not-nan') {
     checkKeys(filter, ['op', 'column']);
@@ -401,8 +409,11 @@ export function prepareFilter(
     columns: selected,
     bind(schema: Schema) {
       const fields = new Map(schema.fields.map(field => [field.name, field]));
-      bound = bind(name => {
-        const field = fields.get(name);
+      bound = bind((name, child) => {
+        const root = fields.get(name);
+        const field = child === undefined ? root :
+          (typeof root?.type === 'object' && root.type.type === 'struct' &&
+            root.type.fields.find(value => value.name === child));
         if (!field) {
           invalid('unknown column: ' + name);
         }
@@ -415,7 +426,7 @@ export function prepareFilter(
       if (bound.pageFilter) {
         pruning.pageFilter = bound.pageFilter;
       }
-      if (bound.scalar && (bound.pageFilter || template)) {
+      if (bound.scalar && (columnar || bound.pageFilter || template)) {
         pruning.columnFilter = {
           ...bound.scalar,
           outputCount: output?.length ?? schema.fields.length,

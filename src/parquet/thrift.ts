@@ -13,6 +13,11 @@ export const enum Compact {
   List,
   Struct = 12,
 }
+/** Empty lists still carry their declared element type on the wire. */
+export class EmptyWireList {
+  constructor(readonly element: Compact) {}
+}
+
 export class WireNumber {
   constructor(
     readonly type: Compact.Byte | Compact.Short | Compact.Double,
@@ -288,7 +293,7 @@ function compactType(value: unknown): Compact {
   if (value instanceof Uint8Array || typeof value === 'string') {
     return Compact.Binary;
   }
-  if (Array.isArray(value)) {
+  if (Array.isArray(value) || value instanceof EmptyWireList) {
     return Compact.List;
   }
   if (value && typeof value === 'object') {
@@ -330,6 +335,10 @@ class CompactWriter {
   }
 
   private writeList(field: unknown): void {
+    if (field instanceof EmptyWireList) {
+      this.output.appendUint8(field.element);
+      return;
+    }
     const items = wireList(field);
     if (!items) {
       throw new IcebergError(

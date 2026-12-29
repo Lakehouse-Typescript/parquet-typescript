@@ -39,7 +39,9 @@ import type {
 import type { ByteWriter } from './byte-writer.js';
 import { parquetSchemaPaths } from '../layout.js';
 import { maxSchemaElements } from '../schema.js';
-import { Compact, WireNumber, writeCompactStruct } from '../thrift.js';
+import {
+  Compact, EmptyWireList, WireNumber, writeCompactStruct,
+} from '../thrift.js';
 import type {
   Compressors,
   PageIndexes,
@@ -227,6 +229,10 @@ function footerColumnElements(
   return (path) => paths.get(JSON.stringify(path))?.at(-1)?.element;
 }
 
+function structList(items: object[]) {
+  return items.length ? items : new EmptyWireList(Compact.Struct);
+}
+
 export class ParquetWriter {
   readonly rowGroups: WrittenRowGroup[] = [];
   readonly pendingIndexes: PageIndexes[] = [];
@@ -338,18 +344,21 @@ export class ParquetWriter {
     this.pendingIndexes.length = 0;
   }
 
-  finish(): void {
+  finish(extra?: readonly KeyValue[]): void {
+    const metadata = extra?.length
+      ? [...(this.kvMetadata ?? []), ...extra] : this.kvMetadata;
     this.writeIndexes();
     const { writer } = this;
     const columnElement = footerColumnElements(this.schema);
     const start = writer.offset;
+    const groups = this.rowGroups;
     writeCompactStruct(
       writer,
       {
         [FileMetaDataField.version]: this.version,
         [FileMetaDataField.schema]: this.schema.map(schemaElement),
         [FileMetaDataField.numRows]: this.rowCount,
-        [FileMetaDataField.rowGroups]: this.rowGroups.map((group) => ({
+        [FileMetaDataField.rowGroups]: structList(groups.map((group) => ({
           [RowGroupField.columns]: group.columns.map((chunk) => {
             const path = chunk.meta_data.path_in_schema;
             const element = columnElement(path);
@@ -386,8 +395,8 @@ export class ParquetWriter {
           [RowGroupField.fileOffset]: group.file_offset,
           [RowGroupField.totalCompressedSize]: group.total_compressed_size,
           [RowGroupField.ordinal]: group.ordinal,
-        })),
-        [FileMetaDataField.keyValueMetadata]: this.kvMetadata?.map((item) => ({
+        }))),
+        [FileMetaDataField.keyValueMetadata]: metadata?.map((item) => ({
           [KeyValueField.key]: item.key,
           [KeyValueField.value]: item.value,
         })),

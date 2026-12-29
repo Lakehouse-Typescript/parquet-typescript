@@ -105,3 +105,29 @@ test('bare repeated fields yield lists at the root and in a struct', async () =>
   const { tree } = await readParquetLayout(bytes);
   assert.equal(tree.children[0].element.repetition_type, 'REPEATED');
 });
+
+// PyArrow 15 and 27 wrote the same timestamps with different day splits.
+// The plain column includes -1 ns and -1001 ns. The dictionary column
+// includes dates outside the range of a signed 64-bit nanosecond count.
+for (const split of ['signed', 'normalized']) {
+  test('INT96 reads ' + split + ' day remainders in microseconds', async () => {
+    const bytes = await fixture('pyarrow-int96-' + split);
+    await checkReaders(bytes, [
+      { event: -1n, recorded: -30_610_224_000_000_001n },
+      { event: -1n, recorded: -1n },
+      { event: -2n, recorded: -1n },
+      { event: -86_400_000_000n, recorded: -86_400_000_000n },
+      { event: -86_400_000_001n, recorded: -86_400_000_001n },
+      { event: null, recorded: null },
+      { event: 0n, recorded: 0n },
+      { event: 123_456n, recorded: 32_503_680_000_000_001n },
+    ], { rowGroupConcurrency: 2 });
+    await checkReaders(bytes, [{ event: -1n }, { event: -2n }], {
+      columns: ['event'], filter: { column: 'recorded', op: 'eq', value: -1n },
+    });
+    await checkReaders(bytes, [{ recorded: -86_400_000_001n }], {
+      columns: ['recorded'],
+      filter: { column: 'event', op: 'lt', value: '1969-12-31T00:00:00' },
+    });
+  });
+}

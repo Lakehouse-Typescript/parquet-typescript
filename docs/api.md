@@ -161,6 +161,10 @@ can produce `Int32Array` vectors. Other vectors use arrays of decoded values.
 Filtering, projection, limits, range reads and cancellation work like
 `streamParquet`. An empty projection still provides the matching row count.
 
+Each returned binary or fixed-width byte array owns its visible bytes. You can
+edit a value or transfer its buffer while reading the next row or batch. This
+also applies to bytes in nested records, lists, map keys and map values.
+
 ```ts
 import { streamParquetBatches } from 'parquet-typescript';
 
@@ -172,6 +176,9 @@ for await (const { columns, rowCount } of streamParquetBatches(bytes, {
 ```
 
 ## Filter rows before reading the result
+
+The [GeoParquet guide](geoparquet.md) shows how to combine a spatial
+`bbox` predicate with property filters, projections and limits.
 
 Pass the same `filter` to `readParquet` or `streamParquet`. This query returns
 the first 20 matching messages in file order. The reader uses `id` for
@@ -303,6 +310,10 @@ the file that describes its columns and row groups.
 | Timestamp | `bigint` in microseconds or nanoseconds, based on precision |
 | Legacy INT96 timestamp | `bigint` in microseconds |
 
+The reader handles INT96 timestamps before 1970 from both older and newer
+Arrow writers. It rounds down to whole microseconds. For example, one
+nanosecond before 1970-01-01T00:00:00 reads as `-1n`.
+
 ### Keep decimal values exact
 
 Use `decimal(precision,scale)` with 1 to 76 digits of precision and a scale
@@ -348,6 +359,7 @@ structs, lists, and maps.
 
 | Option | What it does |
 | --- | --- |
+| `metadata` | Writes UTF-8 string keys and values in the file footer. |
 | `compression` | Chooses how data is compressed. The default is `snappy`. |
 | `compressionLevel` | Sets the level for codecs that support it. |
 | `rowGroupSizeBytes` | Sets the target size of a row group. |

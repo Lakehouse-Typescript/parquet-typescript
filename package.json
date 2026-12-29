@@ -1,7 +1,7 @@
 {
   "name": "parquet-typescript",
   "version": "0.4.0",
-  "description": "Read, write and stream Apache Parquet files in TypeScript.",
+  "description": "Read, write and stream Parquet and GeoParquet in TypeScript.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/parquet-typescript.git"
@@ -14,6 +14,9 @@
   "keywords": [
     "parquet",
     "apache-parquet",
+    "geoparquet",
+    "geojson",
+    "wkb",
     "parquet-reader",
     "parquet-writer",
     "columnar",
@@ -53,6 +56,9 @@
       "default": "./dist/internal.js"
     },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "geoparquet": "dist/geo/cli.js"
   },
   "files": [
     "dist",

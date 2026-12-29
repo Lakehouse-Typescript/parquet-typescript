@@ -31,6 +31,8 @@ export interface ParquetFileReadOptions extends
   limit?: LongLike;
   /** Select matching rows and project away filter-only fields. */
   selectRow?: RowBatchSelector;
+  /** Public byte ownership is resolved when the footer becomes available. */
+  binary?: { row?: RowBatchSelector };
 }
 
 function appendParquetRows(
@@ -129,8 +131,12 @@ async function* readBatches(
 ): AsyncGenerator<{ [scanRowBatch]: RowBatch }, void, unknown> {
   const options = args[2];
   for await (const { input, remaining } of readParquetInputs(...args)) {
-    const batch = options.selectRow
+    const selected = options.selectRow
       ? selectParquetBatch(input, options.selectRow, options) : input;
+    const copy = options.binary?.row;
+    const batch = copy
+      ? visibleRows(selected, selected.rowCount ?? Infinity, undefined, copy)
+      : selected;
     const count = batch.rowCount;
     if (remaining && count !== undefined && count <= remaining.remaining) {
       yield { [scanRowBatch]: batch };
@@ -189,7 +195,7 @@ export function decodeParquetFile(
   const open = (projection: ParquetFileReadOptions) =>
     iterateScanRows(
       readBatches(ranges, schema, projection), () => true,
-      projection.selectRow ? projection.parquetReadSignal : undefined,
+      projection.parquetReadSignal,
     );
   if (options.limit === undefined && !options.selectRow) {
     return open(options);

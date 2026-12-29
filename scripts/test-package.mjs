@@ -18,7 +18,24 @@ const { positionals, values } = parseArgs({
 assert.ok(positionals.length <= 1, 'Pass at most one release archive');
 
 const exercise = `
-import { readParquet, writeParquet } from 'parquet-typescript';
+import {
+  readParquet, writeParquet, writeGeoParquet, readGeoParquet,
+  validateGeoParquet,
+} from 'parquet-typescript';
+const places = writeGeoParquet({
+  type: 'FeatureCollection',
+  features: [{
+    type: 'Feature', properties: { name: 'Berlin' },
+    geometry: { type: 'Point', coordinates: [13.4, 52.5] },
+  }],
+}, { version: '2.0.0', covering: true });
+const { features } = await readGeoParquet(places, {
+  bbox: [13, 52, 14, 53],
+});
+if (features[0]?.properties?.name !== 'Berlin' ||
+    (await validateGeoParquet(places)).rowCount !== 1n) {
+  throw new Error('Unexpected packaged GeoParquet result');
+}
 const bytes = writeParquet([
   { name: 'id', type: 'long', required: true },
   { name: 'value', type: 'double' },
@@ -145,11 +162,23 @@ try {
   const installed = join(scratch, 'node_modules/parquet-typescript');
   for (const file of [
     'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES', 'dist/index.d.ts',
-    'docs/api.md', 'docs/development.md',
+    'docs/api.md', 'docs/development.md', 'docs/geoparquet.md',
     'dist/browser.js.LICENSE.txt',
   ]) {
     assert.ok((await readFile(join(installed, file))).length, file);
   }
+  const cli = join(scratch, 'node_modules/.bin/geoparquet');
+  const cities = JSON.stringify({
+    type: 'FeatureCollection', features: [{
+      type: 'Feature', properties: { id: 2 },
+      geometry: { type: 'Point', coordinates: [-1, 1] },
+    }],
+  });
+  const file = execFileSync(cli, ['from-geojson'], { input: cities });
+  const back = execFileSync(cli, ['to-geojson'], {
+    input: file, encoding: 'utf8',
+  });
+  assert.deepEqual(JSON.parse(back), JSON.parse(cities));
   await writeFile(join(scratch, 'smoke.mts'), exercise);
   run([
     join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmit',

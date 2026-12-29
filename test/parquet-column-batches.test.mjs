@@ -102,6 +102,38 @@ test('bounded vectors preserve projection, nulls, filtering and order', async ()
   }
 });
 
+test('batch filters keep offsets, projections and residual tests', async () => {
+  const input = Array.from({ length: 301 }, (_, i) => ({
+    id: i, key: i % 11, amount: 5 - i,
+  }));
+  const file = writeParquet(['id', 'key', 'amount'].map(name => ({
+    name, type: 'int', required: true,
+  })), input, { pageRowLimit: 37 });
+  const key = { op: 'in', column: 'key', values: [0, 4, 8] };
+  const bound = { op: 'lt', column: 'key', value: 8 };
+  const min = { op: 'gte', column: 'id', value: 11 };
+  for (const filter of [
+    key, bound, { op: 'and', predicates: [key, bound] },
+    { op: 'and', predicates: [key, min] },
+    { op: 'or', predicates: [key, min] },
+  ]) {
+    for (const columns of [[], ['amount', 'id'], ['key', 'id']]) {
+      const options = { columns, filter, limit: 41n };
+      const batches = await Array.fromAsync(streamParquetBatches(file, {
+        ...options, batchRows: 13,
+      }));
+      const actual = batches.flatMap(batch => {
+        assert.ok(batch.rowCount > 0 && batch.rowCount <= 13);
+        assert.deepEqual(Object.keys(batch.columns), columns);
+        return Array.from({ length: batch.rowCount }, (_, i) =>
+          Object.fromEntries(columns.map(name =>
+            [name, batch.columns[name][i]])));
+      });
+      assert.deepEqual(actual, await readParquet(file, options));
+    }
+  }
+});
+
 test('column batches own their values and stop on cancellation', async () => {
   const controller = new AbortController();
   const ids = rows.slice(0, 5).map(({ id }) => ({ id }));

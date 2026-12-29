@@ -235,7 +235,9 @@ export function parquetDecodedValueReader(
         );
       }
       const days = (value >> 64n) - 2_440_588n;
-      return days * 86_400_000_000_000n + BigInt.asUintN(64, value);
+      // Older Arrow writers can store a negative remainder before 1970.
+      // A normalized nanosecond count within a day also fits in int64.
+      return days * 86_400_000_000_000n + BigInt.asIntN(64, value);
     };
   }
   if (converted === 'INTERVAL') {

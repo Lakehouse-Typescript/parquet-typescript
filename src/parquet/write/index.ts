@@ -404,7 +404,7 @@ export class ParquetBatchEncoder {
     return bytes.drain();
   }
 
-  finish(): {
+  finish(metadata?: readonly KeyValue[]): {
     bytes: Uint8Array;
     keyMetadata?: Uint8Array;
     splitOffsets: bigint[];
@@ -420,7 +420,7 @@ export class ParquetBatchEncoder {
         'Cannot finish an empty Parquet file',
       );
     }
-    writer.finish();
+    writer.finish(metadata);
     const { splitOffsets, columnSizes } = parquetFileLayout({
       schema: writer.schema,
       row_groups: writer.rowGroups,

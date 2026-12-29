@@ -18,7 +18,36 @@ export function projJsonProperty(crs: string | undefined): string | undefined {
     : undefined;
 }
 
+// A column can repeat a long inline CRS for millions of values. Keep just
+// the last parsed definition so validation stays independent of row count.
+let lastInline: { type: string; logical: GeospatialType } | undefined;
+
 export function geospatialType(type: string): GeospatialType | undefined {
+  if (!type.startsWith('geo')) {return;}
+  if (lastInline?.type === type) {return { ...lastInline.logical };}
+  // Inline PROJJSON may contain commas, nested objects and parentheses.
+  // A geography algorithm, when present, follows the outermost object.
+  const inline = /^(geometry|geography)\((\{[\s\S]*\})(?:,([A-Za-z]+))?\)$/
+    .exec(type);
+  if (inline) {
+    const [, kind, crs, edge] = inline;
+    const algorithm = geographyAlgorithms.find(
+      item => item === (edge ?? 'SPHERICAL').toUpperCase(),
+    );
+    if (!crs || !algorithm || (kind === 'geometry' && edge)) {
+      throw new IcebergError('INVALID_ARGUMENT', 'Invalid spatial type');
+    }
+    try {
+      JSON.parse(crs);
+    } catch (cause) {
+      throw new IcebergError('INVALID_ARGUMENT', 'Invalid PROJJSON', { cause });
+    }
+    const logical: GeospatialType = kind === 'geometry'
+      ? { type: 'GEOMETRY', crs }
+      : { type: 'GEOGRAPHY', crs, algorithm };
+    lastInline = { type, logical };
+    return { ...logical };
+  }
   const match = /^(geometry|geography)(?:\s*\(([^()]*)\))?$/.exec(type);
   if (!match) {
     return undefined;

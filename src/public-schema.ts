@@ -65,7 +65,11 @@ function inferPrimitive(node: SchemaTree): Primitive {
     case 'JSON': return 'string';
     case 'BSON': return 'binary';
     case 'GEOMETRY': return 'geometry';
-    case 'GEOGRAPHY': return 'geography';
+    case 'GEOGRAPHY': {
+      const algorithm = logicalType?.type === 'GEOGRAPHY' &&
+        logicalType.algorithm;
+      return algorithm ? `geography(OGC:CRS84,${algorithm})` : 'geography';
+    }
     case 'VARIANT': return 'variant';
   }
   return type === 'INT96' ? 'timestamp' : storedParquetPrimitive(node);

@@ -1,6 +1,7 @@
 import { cancellableReadIterator } from './io/file-io.js';
 import type { RangeFile } from './io/range-file.js';
 import type { Schema } from './metadata/types.js';
+import type { BinaryOutput } from './public-binary.js';
 import { readParquetInputs } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
 import type { RowBatch, RowBatchColumns } from './rows/batches.js';
@@ -17,16 +18,46 @@ function vectors(
   };
 }
 
+function columnSelection(
+  cursor: RowBatchColumns, options: ParquetFileReadOptions,
+) {
+  const select = options.selectRow;
+  if (!select) {return;}
+  // A page filter can express just one necessary condition of a larger
+  // predicate. Only a fully bound single-column filter can decide a row.
+  const scalar = options.parquetPruning?.columnFilter;
+  const key = scalar ? cursor.names.indexOf(scalar.field.name) : -1;
+  if (scalar && key >= 0) {
+    return {
+      direct: cursor.directInts,
+      matches(values: readonly Vector[], position: number) {
+        return scalar.matchesValue(values[key]![position]);
+      },
+    };
+  }
+  const probe: Record<string, unknown> = Object.create(null);
+  return {
+    direct: undefined,
+    matches(values: readonly Vector[], position: number) {
+      for (const [j, name] of cursor.names.entries()) {
+        probe[name] = values[j]![position];
+      }
+      return select(probe, position) !== undefined;
+    },
+  };
+}
+
 function* fromColumns(
   cursor: RowBatchColumns, size: number,
-  select: ParquetFileReadOptions['selectRow'],
+  options: ParquetFileReadOptions,
   output: readonly string[] | undefined, signal: AbortSignal,
   limit: number,
 ): Generator<ParquetColumnBatch> {
   const names = cursor.names;
-  const projected = output ?? names;
   // Filter-only fields follow the requested fields in the bound schema.
-  const probe: Record<string, unknown> = Object.create(null);
+  const projected = output ?? names;
+  const select = columnSelection(cursor, options);
+  const direct = select?.direct;
   let left = cursor.rowCount;
   while (left > 0 && limit > 0) {
     signal.throwIfAborted();
@@ -40,18 +71,18 @@ function* fromColumns(
       yield vectors(names, values, count);
       continue;
     }
-    const values = names.map(() => [] as unknown[]);
-    cursor.appendTo(values, count);
+    const values = (direct ? projected : names).map(() => [] as unknown[]);
+    if (!direct) {cursor.appendTo(values, count);}
     let visible = count;
     if (select) {
+      const input = direct ?? values;
+      const start = direct ? cursor.rowCount - left - count : 0;
       visible = 0;
       for (let i = 0; i < count; i++) {
-        for (const [j, name] of names.entries()) {
-          probe[name] = values[j]![i];
-        }
-        if (!select(probe, i)) {continue;}
+        const position = start + i;
+        if (!select.matches(input, position)) {continue;}
         for (let j = 0; j < projected.length; j++) {
-          values[j]![visible] = values[j]![i];
+          values[j]![visible] = input[j]![position];
         }
         if (++visible === limit) {break;}
       }
@@ -93,6 +124,7 @@ function* fromRows(
 export function readColumnBatches(
   file: RangeFile, schema: Schema, options: ParquetFileReadOptions,
   size: number, output: readonly string[] | undefined,
+  binary: BinaryOutput,
 ) {
   return cancellableReadIterator(options.parquetReadSignal, async function* (
     signal,
@@ -105,10 +137,11 @@ export function readColumnBatches(
       const cursor = input.readColumns?.(true);
       const limit = remaining?.remaining ?? Infinity;
       const batches = cursor
-        ? fromColumns(cursor, size, options.selectRow, output, signal, limit)
+        ? fromColumns(cursor, size, options, output, signal, limit)
         : fromRows(input, size, options.selectRow, output, signal, limit);
       for (const batch of batches) {
         remaining?.consume(batch.rowCount);
+        binary.batch(batch);
         yield batch;
         signal.throwIfAborted();
       }

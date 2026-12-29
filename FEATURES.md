@@ -20,6 +20,13 @@
   vectors and full nanosecond time-of-day precision.
 - Collect the result or iterate rows incrementally with `streamParquet`.
 
+## Use GeoParquet
+
+- Read and write [GeoParquet](docs/geoparquet.md) 1.0, 1.1 and 2.0.
+- Convert GeoJSON, WKB and six native GeoArrow geometry layouts.
+- Select features by bounding box, property filters and column projection.
+- Inspect the footer or validate geometry values with the `geoparquet` CLI.
+
 ## Create files
 
 - [Write Bloom filters](docs/api.md#write-bloom-filters-for-key-lookups) for

@@ -1,4 +1,5 @@
 import { readColumnBatches } from './public-batches.js';
+import { BinaryOutput } from './public-binary.js';
 import { IcebergError } from './errors.js';
 import {
   decodeParquetFile,
@@ -9,7 +10,9 @@ import { parquetFooterReadWindow } from './parquet/read/opening-range.js';
 import type { ParquetFilter } from './filter-types.js';
 import { prepareFilter } from './public-filter.js';
 import { FlatParquetRows } from './parquet/write/flat-rows.js';
-import { encodeParquet, ParquetBatchEncoder } from './parquet/write/index.js';
+import {
+  encodeParquetMetadata, ParquetBatchEncoder,
+} from './parquet/write/index.js';
 import {
   emptySchema, prepareProjection, readSchema, writeSchema,
 } from './public-schema.js';
@@ -63,6 +66,8 @@ export type ParquetColumnEncoding =
   | 'alp';
 
 export interface ParquetWriteOptions {
+  /** UTF-8 file key/value metadata, written once at the end of a stream. */
+  metadata?: Readonly<Record<string, string>>;
   compression?:
     | 'uncompressed'
     | 'snappy'
@@ -99,7 +104,9 @@ function readOptions(
   const columns = projection?.names;
   const filter = options.filter === undefined
     ? undefined : prepareFilter(options.filter, columns, columnar);
+  const binary = new BinaryOutput();
   const settings: ParquetFileReadOptions = {
+    binary,
     ...(filter && {
       parquetPruning: filter.pruning,
       selectRow: filter.selectRow,
@@ -125,10 +132,11 @@ function readOptions(
         tree, filter?.columns ?? columns, projection?.nested,
       );
       filter?.bind(schema);
+      binary.bind(schema.fields, columns?.length);
       return schema;
     },
   };
-  return { settings, columns };
+  return { settings, columns, binary };
 }
 
 /** A length-based source shared by the file, metadata and streaming readers. */
@@ -285,9 +293,9 @@ export function streamParquetBatches(
 ): AsyncGenerator<ParquetColumnBatch, void, unknown> {
   const { batchRows = 8192, ...read } = options;
   checkBatchRows(batchRows);
-  const { settings, columns } = readOptions(read, true);
+  const { settings, columns, binary } = readOptions(read, true);
   return readColumnBatches(
-    asRangeFile(file), emptySchema, settings, batchRows, columns,
+    asRangeFile(file), emptySchema, settings, batchRows, columns, binary,
   );
 }
 
@@ -352,13 +360,29 @@ function writeProperties(
   return properties;
 }
 
+function fileMetadata({ metadata }: ParquetWriteOptions) {
+  if (metadata === undefined) {return [];}
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    throw new IcebergError('INVALID_ARGUMENT', 'Expected a metadata object');
+  }
+  return Object.entries(metadata).map(([key, value]) => {
+    if (typeof value !== 'string') {
+      throw new IcebergError(
+        'INVALID_ARGUMENT', 'Expected string metadata for ' + key,
+      );
+    }
+    return { key, value };
+  });
+}
+
 export function writeParquet(
   schema: ParquetSchema,
   rows: readonly Record<string, unknown>[],
   options: ParquetWriteOptions = {},
 ): Uint8Array {
-  return encodeParquet(
-    writeSchema(schema), [...rows], writeProperties(schema, options),
+  return encodeParquetMetadata(
+    writeSchema(schema), [...rows], fileMetadata(options),
+    writeProperties(schema, options),
   );
 }
 
@@ -416,9 +440,12 @@ export async function* writeParquetStream(
     written = true;
   }
   if (!written) {
-    yield encodeParquet(internalSchema, [], properties);
+    yield encodeParquetMetadata(
+      internalSchema, [], fileMetadata(options), properties,
+    );
     return;
   }
-  yield encoder.finish().bytes;
+  yield encoder.finish(fileMetadata(options)).bytes;
 }
 export { isParquetError } from './errors.js';
+export * from './geo/index.js';
