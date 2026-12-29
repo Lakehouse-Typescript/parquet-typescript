@@ -79,6 +79,8 @@ export interface ParquetWriteOptions {
     | 'lz4_raw';
   compressionLevel?: number;
   rowGroupSizeBytes?: number;
+  /** Maximum rows per group, in addition to the byte budget. */
+  rowGroupRowLimit?: number;
   pageVersion?: 'v1' | 'v2';
   pageSizeBytes?: number;
   pageRowLimit?: number;
@@ -322,6 +324,7 @@ function writeProperties(
   }
   const sizes = [
     ['row-group-size-bytes', options.rowGroupSizeBytes],
+    ['row-group-row-limit', options.rowGroupRowLimit],
     ['page-size-bytes', options.pageSizeBytes],
     ['page-row-limit', options.pageRowLimit],
     ['page-version', options.pageVersion],

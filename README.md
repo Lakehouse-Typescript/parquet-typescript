@@ -69,6 +69,8 @@ npx geoparquet preview cities.parquet --bbox 13,52,14,53
 
 The [GeoParquet guide](docs/geoparquet.md) covers the TypeScript API,
 streaming, spatial filters, coordinate systems and file validation.
+Use [`parquet-typescript/arrow`](docs/geoparquet.md#exchange-geoarrow-tables)
+to read and write GeoArrow tables with the optional `arrow-typescript` peer.
 
 ## Inspect a file before reading rows
 

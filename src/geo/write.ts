@@ -13,6 +13,7 @@ import {
   geometryBounds,
   checkOrientation,
   encodeNative,
+  decodeWKB,
   encodeWKB,
   geometryType,
   nativeType,
@@ -209,10 +210,8 @@ function prepareColumn(
   const types = new Set<string>();
   return {
     encode(row: Row, index: number) {
-      const g = (
-        Object.hasOwn(row, name) ? row[name] : null
-      ) as Geometry | null;
-      if (g == null) {
+      const value = Object.hasOwn(row, name) ? row[name] : null;
+      if (value == null) {
         if (options.required) {
           invalid(`Missing geometry ${name} at row ${index}`);
         }
@@ -223,16 +222,23 @@ function prepareColumn(
         return;
       }
       try {
+        // Preserve the byte order of validated WKB from binary vectors.
+        const raw = encoding === 'WKB' && value instanceof Uint8Array
+          ? value : undefined;
+        const g = raw ? decodeWKB(raw) : value as Geometry;
         const kind = geometryType(g);
         if (geo.version !== '2.0.0' && kind.endsWith('M')) {
-          invalid('Measured coordinates require GeoParquet 2.0');
+          invalid(
+            'Measured coordinates require GeoParquet 2.0. ' +
+              'GeoParquet 1.x supports XY and XYZ.',
+          );
         }
         if (orientation && !checkOrientation(g)) {
           invalid(
             'Expected counterclockwise exterior and clockwise interior rings',
           );
         }
-        const bytes = encodeWKB(g);
+        const bytes = raw ?? encodeWKB(g);
         row[name] =
           encoding === 'WKB' ? bytes : encodeNative(g, encoding, axes);
         types.add(
@@ -364,7 +370,10 @@ export function writeGeoParquet(
   return write(rows, { ...options, geometryColumn: name }, attr);
 }
 
-/** Write one or more named geometry columns alongside Parquet values. */
+/**
+ * Write named geometry columns alongside Parquet values.
+ * WKB columns accept geometry objects or encoded ISO WKB bytes.
+ */
 export function writeGeoParquetRows(
   rows: readonly Row[],
   options: GeoParquetRowWriteOptions = {},

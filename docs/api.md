@@ -363,6 +363,7 @@ structs, lists, and maps.
 | `compression` | Chooses how data is compressed. The default is `snappy`. |
 | `compressionLevel` | Sets the level for codecs that support it. |
 | `rowGroupSizeBytes` | Sets the target size of a row group. |
+| `rowGroupRowLimit` | Caps the number of rows in each row group. |
 | `pageSizeBytes` | Sets the target page size. |
 | `pageRowLimit` | Sets the maximum number of rows per page. |
 | `pageVersion` | Selects `v1` or `v2` data pages. The default is `v2`. |
@@ -370,7 +371,7 @@ structs, lists, and maps.
 | `bloomFilterColumns` | Adds Bloom filters for selected columns. |
 
 Writer compression choices are `uncompressed`, `snappy`, `gzip`, `zstd`,
-`brotli`, `lz4`, and `lz4_raw`. Use Node.js for Brotli writes. Prefer
+`brotli`, `lzo`, `lz4`, and `lz4_raw`. Use Node.js for Brotli writes. Prefer
 `lz4_raw` for new files. The legacy `lz4` codec is available for older tools.
 
 Brotli writes default to level 4 for faster compression. Use

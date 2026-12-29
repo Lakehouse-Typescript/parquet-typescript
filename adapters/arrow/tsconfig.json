@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../../dist/arrow",
+    "types": [],
+    "isolatedDeclarations": true,
+    // Emit with the optional peer absent. test:arrow type-checks both packages.
+    "noCheck": true
+  },
+  "include": ["*.ts"]
+}

@@ -20,7 +20,10 @@ const { exports } = JSON.parse(await readFile(
   'utf8',
 ));
 const entryPoints = Object.entries(exports)
-  .filter(([name, entry]) => name !== './internal' && typeof entry !== 'string')
+  // The optional Arrow entry has a dedicated guide and peer declarations.
+  .filter(([name, entry]) =>
+    name !== './internal' && name !== './arrow' && typeof entry !== 'string',
+  )
   .map(([, { types }]) =>
     join(
       root,

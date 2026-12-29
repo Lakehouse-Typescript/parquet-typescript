@@ -97,6 +97,9 @@ export function canEncodeWholeFlatGroup(
   previousGroupRows?: number,
   textEstimate?: number,
 ): boolean {
+  if (rowCount > sizes.rowGroupRowLimit) {
+    return false;
+  }
   const budget = Math.min(flatGroupBudget, Number(sizes.rowGroupSize / 2n));
   return (
     flatGroupFits(tree, columns, 0, rowCount, budget, textEstimate) ||

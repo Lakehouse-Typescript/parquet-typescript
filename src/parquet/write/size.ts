@@ -64,6 +64,7 @@ export type WriteSizes = {
   maxPageValues: number;
   dictionarySize: number;
   rowGroupSize: bigint;
+  rowGroupRowLimit: number;
   pageRowLimit: number;
   pageType: DataPageType;
   trackUncompressed: boolean;
@@ -113,6 +114,9 @@ export function parquetWriteSizes(
   }
   return {
     rowGroupSize: positiveInteger('row-group-size-bytes', 128 * 1024 * 1024),
+    rowGroupRowLimit: Number(positiveInteger(
+      'row-group-row-limit', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER,
+    )),
     pageSize: Number(
       positiveInteger('page-size-bytes', 1024 * 1024, maxParquetPageField),
     ),
@@ -234,7 +238,7 @@ export function writeSizedRowGroups(
   let estimatedGroupRows: number | undefined;
   let start = 0;
   while (start < rowCount) {
-    const remaining = rowCount - start;
+    const remaining = Math.min(rowCount - start, sizes.rowGroupRowLimit);
     const position = bytes.offset;
     const groups = writer.rowGroups.length;
     const indexes = writer.pendingIndexes.length;

@@ -402,3 +402,26 @@ test('malformed declarations and corrupted rows fail with context', async () => 
     /Missing geometry/,
   );
 });
+
+test('binary WKB keeps byte order, types and bounds in both row writers', async () => {
+  const value = point(3, -2, 9);
+  const wkb = encodeWKB(value, { littleEndian: false });
+  const rows = [{ geometry: wkb }, { geometry: null }];
+  const options = { schema: [], covering: true };
+  for (const bytes of [
+    writeGeoParquetRows(rows, options),
+    await bytesOf(writeGeoParquetStream(rows, options)),
+  ]) {
+    const { geo } = await validateGeoParquet(bytes);
+    assert.deepEqual(geo.columns.geometry.bbox, [3, -2, 9, 3, -2, 9]);
+    assert.deepEqual(geo.columns.geometry.geometry_types, ['Point Z']);
+    assert.deepEqual((await readParquet(bytes))[0].geometry, wkb);
+    assert.deepEqual(await readGeoParquetRows(bytes), [
+      { geometry: value }, { geometry: null },
+    ]);
+  }
+  assert.throws(
+    () => writeGeoParquetRows([{ geometry: wkb.subarray(0, 8) }]),
+    /Row 0, geometry:.*WKB/,
+  );
+});

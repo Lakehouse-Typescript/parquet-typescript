@@ -101,6 +101,50 @@ and heterogeneous JSON values use extra columns and a
 reader reconstructs these values. Other Parquet readers see the underlying
 columns, including UTF-8 strings for heterogeneous JSON.
 
+## Exchange GeoArrow tables
+
+Use `parquet-typescript/arrow` with an `arrow-typescript` release that exports
+`arrow-typescript/geo`. The core Parquet and GeoParquet APIs work on their own.
+
+```ts
+import { field } from 'arrow-typescript';
+import { geometryRows, geometryTable } from 'arrow-typescript/geo';
+import { fromGeoParquet, toGeoParquet } from 'parquet-typescript/arrow';
+
+const places = geometryTable([{
+  id: 9007199254740993n,
+  geometry: { type: 'Point', coordinates: [13.4, 52.5] },
+}], {
+  fields: [field('id', 'int64', false)],
+  metadata: { crs: 'OGC:CRS84', crs_type: 'authority_code' },
+});
+
+const bytes = toGeoParquet(places, { rowGroupSize: 4096 });
+const table = await fromGeoParquet(bytes, {
+  columns: ['id'], encoding: 'point', layout: 'interleaved',
+});
+console.log(geometryRows(table)[0]?.id); // 9007199254740993n
+```
+
+`toGeoParquet` writes one geometry column as GeoParquet 1.1 WKB. It accepts
+XY and XYZ coordinates, preserves the original byte order of encoded WKB,
+and uses Snappy by default. Choose `compression: 'uncompressed'` for plain
+pages. The `rowGroupSize` option limits rows per group. Pass `projjson` to
+describe a named CRS. Coordinates stay in the source CRS. A missing Arrow CRS
+becomes an explicit unknown CRS. OGC:CRS84 uses the GeoParquet default.
+
+`fromGeoParquet` reads GeoParquet 1.0 and 1.1 from bytes or a range source.
+Select a geometry with `column`. Set `columns` to project attributes, including
+an empty array for geometry alone. The reader keeps the source geometry
+encoding by default. Use `encoding`, `layout` and `dimensions` to choose a
+different Arrow representation. Standard read options include `filter`,
+`limit`, `readLimits` and `signal`.
+
+Both directions preserve booleans, signed 32-bit and 64-bit integers, floats,
+UTF-8, binary, decimals up to 38 digits, and local or UTC timestamps with
+microsecond or nanosecond precision. Arrow decimals use unscaled bigint
+coefficients, so a coefficient of `1234n` at scale 2 means `12.34`.
+
 ## Write a stream
 
 Provide the attribute schema up front, plus an explicit encoding for native

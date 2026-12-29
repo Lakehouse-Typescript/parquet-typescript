@@ -39,6 +39,10 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./arrow": {
+      "types": "./dist/arrow/index.d.ts",
+      "default": "./dist/arrow/index.js"
+    },
     "./errors": {
       "types": "./dist/error-catalog.d.ts",
       "default": "./dist/error-catalog.js"
@@ -78,12 +82,20 @@
     "docs:api": "node scripts/build-api-docs.mjs",
     "prepack": "npm run build",
     "prebuild": "node scripts/clean.mjs",
+    "postbuild": "tsc -p adapters/arrow",
+    "test:arrow": "node scripts/test-arrow.mjs",
     "test:package": "node scripts/test-package.mjs"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",
     "@noble/hashes": "2.4.0",
     "geographiclib-geodesic": "2.2.0"
+  },
+  "peerDependencies": {
+    "arrow-typescript": ">=0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "arrow-typescript": { "optional": true }
   },
   "devDependencies": {
     "@babel/parser": ">=7.29.21",

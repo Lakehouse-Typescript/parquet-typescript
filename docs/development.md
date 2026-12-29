@@ -38,6 +38,22 @@ GitHub Actions tests Node 22.15, 24, and 26. A separate job tests the archive
 in Chromium and a Web Worker. That job uses a content security policy that
 allows code from the local test server.
 
+## Test the optional Arrow adapter
+
+Run `npm run test:arrow` with an adjacent `arrow-typescript` checkout that
+exports `arrow-typescript/geo`. It builds and installs both archives in a
+temporary project, checks the adapter and consumer types, runs round trips,
+and exercises the browser bundle. To select release archives and run the
+bundle in Chromium, use this form.
+
+```sh
+npm run test:arrow -- ./arrow.tgz ./parquet.tgz --browser
+```
+
+For a two-way check with GeoArrow Python, PyArrow and Shapely, follow the
+[geometry reference checks](../scripts/geo-reference/README.md) in the
+repository checkout.
+
 ## Build and check a release archive
 
 ```sh
