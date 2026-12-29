@@ -74,6 +74,7 @@ export interface ParquetWriteOptions {
     | 'gzip'
     | 'zstd'
     | 'brotli'
+    | 'lzo'
     | 'lz4'
     | 'lz4_raw';
   compressionLevel?: number;

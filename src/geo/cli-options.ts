@@ -74,7 +74,7 @@ export function help(command?: Command) {
                          native (infer), point, linestring,
                          polygon, multipoint, multilinestring or multipolygon
   --covering[=NAME]      Add a bbox column for filtering (1.1 and 2.0)
-  --compression CODEC    snappy, gzip, zstd, brotli, lz4, lz4_raw,
+  --compression CODEC    snappy, gzip, zstd, brotli, lzo, lz4, lz4_raw,
                          uncompressed
   --crs PATH             Tag coordinates with PROJJSON, or null for unknown
                          Coordinates are preserved as supplied
@@ -247,6 +247,7 @@ const compressions = [
   'gzip',
   'zstd',
   'brotli',
+  'lzo',
   'lz4',
   'lz4_raw',
 ] as const satisfies readonly ParquetWriteOptions['compression'][];

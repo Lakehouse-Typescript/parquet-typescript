@@ -28,7 +28,7 @@ const rows = [
 ];
 
 for (const compression of [
-  'uncompressed', 'snappy', 'gzip', 'zstd', 'brotli', 'lz4', 'lz4_raw',
+  'uncompressed', 'snappy', 'gzip', 'zstd', 'brotli', 'lzo', 'lz4', 'lz4_raw',
 ]) {
   test('round trips nested rows with ' + compression, async () => {
     const bytes = writeParquet(schema, rows, { compression });

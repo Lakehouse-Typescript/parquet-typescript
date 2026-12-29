@@ -245,3 +245,73 @@ function decodeHadoopLzoFrames(
   }
   return Buffer.concat(chunks, expectedLength);
 }
+
+// Raw LZO1X. M3 matches cover a 16 KiB window and any match length.
+// The low two operand bits hold the next run of up to three literals.
+export function encodeLzoBlock(input: Uint8Array): Uint8Array {
+  const size = input.byteLength;
+  const bytes = new DataView(input.buffer, input.byteOffset, size);
+  const output = new Uint8Array(size + (size >>> 4) + 64);
+  const positions = new Uint32Array(size < 1024 ? 256 : 16384);
+  let cursor = 0;
+  let anchor = 0;
+
+  const extend = (length: number): void => {
+    while (length > 255) {
+      output[cursor++] = 0;
+      length -= 255;
+    }
+    output[cursor++] = length;
+  };
+  const literals = (end: number): void => {
+    const count = end - anchor;
+    if (!count) {
+      return;
+    }
+    if (anchor === 0 && count <= 238) {
+      output[cursor++] = count + 17;
+    } else if (count <= 3) {
+      output[cursor - 2] = output[cursor - 2]! | count;
+    } else if (count <= 18) {
+      output[cursor++] = count - 3;
+    } else {
+      output[cursor++] = 0;
+      extend(count - 18);
+    }
+    output.set(input.subarray(anchor, end), cursor);
+    cursor += count;
+  };
+
+  for (let offset = 0; offset + 4 <= size;) {
+    const word = bytes.getUint32(offset, true);
+    const hash = (Math.imul(word, 0x9e3779b1) >>> 18)
+      & (positions.length - 1);
+    const previous = positions[hash]! - 1;
+    positions[hash] = offset + 1;
+    const distance = offset - previous;
+    if (previous < 0 || distance > 16384 ||
+        bytes.getUint32(previous, true) !== word) {
+      offset++;
+      continue;
+    }
+    literals(offset);
+    let end = offset + 4;
+    while (end < size && input[end] === input[end - distance]) {
+      end++;
+    }
+    const length = end - offset;
+    if (length <= 33) {
+      output[cursor++] = 32 | (length - 2);
+    } else {
+      output[cursor++] = 32;
+      extend(length - 33);
+    }
+    const operand = (distance - 1) << 2;
+    output[cursor++] = operand;
+    output[cursor++] = operand >>> 8;
+    anchor = offset = end;
+  }
+  literals(size);
+  output.set([17, 0, 0], cursor);
+  return output.subarray(0, cursor + 3);
+}

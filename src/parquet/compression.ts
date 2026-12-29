@@ -9,6 +9,7 @@ import {
   parquetDeleteColumnLevelPrefix,
 } from '../metadata/column-properties.js';
 import { compressZstd, compressionLevel } from '../compression/index.js';
+import { encodeLzoBlock } from '../compression/lzo.js';
 import { encodeHadoopLz4, encodeLz4Block } from '../compression/lz4.js';
 
 interface ParquetWriteCompression {
@@ -55,6 +56,8 @@ function parquetCompression(
         compressors: { ZSTD: (bytes) => compressZstd(bytes, quality) },
       };
     }
+    case 'LZO':
+      return { codec, compressors: { LZO: encodeLzoBlock } };
     case 'LZ4':
       return { codec, compressors: { LZ4: encodeHadoopLz4 } };
     case 'LZ4_RAW':

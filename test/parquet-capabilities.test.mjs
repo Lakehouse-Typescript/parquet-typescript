@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { readParquet, streamParquet, writeParquet } from 'parquet-typescript';
-import { decodeParquetLzo, lzoBlock } from '../dist/compression/lzo.js';
+import {
+  decodeParquetLzo, encodeLzoBlock, lzoBlock,
+} from '../dist/compression/lzo.js';
 import {
   parseParquetFooter, readParquetFooter,
 } from '../dist/parquet/read/footer.js';
@@ -350,4 +352,24 @@ test('covers LZO match states and Hadoop frame boundaries', () => {
     () => decodeParquetLzo(Buffer.from([17, 0, 0]), 1),
     /decoded fewer than 1 bytes/,
   );
+});
+
+test('encodes LZO1X literals, matches, and trailing bytes', () => {
+  assert.deepEqual([...encodeLzoBlock(Buffer.from('abcdabcd!'))], [
+    21, 97, 98, 99, 100, 34, 13, 0, 33, 17, 0, 0,
+  ]);
+  for (const length of [0, 1, 2, 3, 4, 18, 19, 238, 239, 273, 274, 65536]) {
+    const input = Buffer.alloc(length);
+    for (let i = 0; i < length; i++) {
+      input[i] = i % 251;
+    }
+    for (const suffix of ['', 'a', 'ab', 'abc', 'abcd', 'xyz'.repeat(99)]) {
+      const data = Buffer.concat([input, input, Buffer.from(suffix)]);
+      const encoded = encodeLzoBlock(data);
+      assert.deepEqual(decodeParquetLzo(encoded, data.length), data);
+      if (length === 65536) {
+        assert.ok(encoded.length < data.length / 10);
+      }
+    }
+  }
 });
