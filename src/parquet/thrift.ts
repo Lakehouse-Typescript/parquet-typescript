@@ -18,6 +18,18 @@ export class EmptyWireList {
   constructor(readonly element: Compact) {}
 }
 
+/** Provide the type when no first element is available to inspect. */
+export function typedList(
+  items: readonly unknown[] | undefined,
+  element: Compact = Compact.Struct,
+) {
+  return items?.length === 0 ? new EmptyWireList(element) : items;
+}
+
+// Keep decoded lists as ordinary arrays for readers. Footer and page-index
+// rewrites still need the original tag when an array has no elements.
+const emptyListTypes = new WeakMap<unknown[], Compact>();
+
 export class WireNumber {
   constructor(
     readonly type: Compact.Byte | Compact.Short | Compact.Double,
@@ -211,6 +223,10 @@ function readCompactValue(
         );
       }
       const values = new Array<unknown>(length);
+      if (!length) {
+        emptyListTypes.set(values, element);
+        return values;
+      }
       if (element === Compact.True || element === Compact.False) {
         for (let index = 0; index < length; index++) {
           const value = reader.view.getUint8(reader.offset++);
@@ -346,7 +362,9 @@ class CompactWriter {
         'Expected a Parquet Thrift list',
       );
     }
-    const first = items.length ? compactType(items[0]) : Compact.Byte;
+    const first = items.length
+      ? compactType(items[0])
+      : emptyListTypes.get(items) ?? Compact.Byte;
     const element = first === Compact.False ? Compact.True : first;
     this.output.appendUint8((Math.min(items.length, 15) << 4) | element);
     if (items.length >= 15) {

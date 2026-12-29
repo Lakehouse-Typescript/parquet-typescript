@@ -40,7 +40,7 @@ import type { ByteWriter } from './byte-writer.js';
 import { parquetSchemaPaths } from '../layout.js';
 import { maxSchemaElements } from '../schema.js';
 import {
-  Compact, EmptyWireList, WireNumber, writeCompactStruct,
+  Compact, typedList, WireNumber, writeCompactStruct,
 } from '../thrift.js';
 import type {
   Compressors,
@@ -177,9 +177,7 @@ export function writeOffsetIndex(
   const nextField = 1 << 4;
   writer.appendUint8(nextField | Compact.List);
   const count = pages.length;
-  writer.appendUint8(
-    (Math.min(count, 15) << 4) | (count ? Compact.Struct : Compact.Byte),
-  );
+  writer.appendUint8((Math.min(count, 15) << 4) | Compact.Struct);
   if (count >= 15) {
     writer.appendVarInt(count);
   }
@@ -227,10 +225,6 @@ function footerColumnElements(
   }
   const paths = parquetSchemaPaths(schema);
   return (path) => paths.get(JSON.stringify(path))?.at(-1)?.element;
-}
-
-function structList(items: object[]) {
-  return items.length ? items : new EmptyWireList(Compact.Struct);
 }
 
 export class ParquetWriter {
@@ -289,8 +283,12 @@ export class ParquetWriter {
             orders,
             columnIndex.boundary_order,
           ),
-          [ColumnIndexField.nullCounts]: columnIndex.null_counts,
-          [ColumnIndexField.nanCounts]: columnIndex.nan_counts,
+          [ColumnIndexField.nullCounts]: typedList(
+            columnIndex.null_counts, Compact.Long,
+          ),
+          [ColumnIndexField.nanCounts]: typedList(
+            columnIndex.nan_counts, Compact.Long,
+          ),
         },
         true,
       );
@@ -358,8 +356,8 @@ export class ParquetWriter {
         [FileMetaDataField.version]: this.version,
         [FileMetaDataField.schema]: this.schema.map(schemaElement),
         [FileMetaDataField.numRows]: this.rowCount,
-        [FileMetaDataField.rowGroups]: structList(groups.map((group) => ({
-          [RowGroupField.columns]: group.columns.map((chunk) => {
+        [FileMetaDataField.rowGroups]: typedList(groups.map((group) => ({
+          [RowGroupField.columns]: typedList(group.columns.map((chunk) => {
             const path = chunk.meta_data.path_in_schema;
             const element = columnElement(path);
             if (!element) {
@@ -383,27 +381,30 @@ export class ParquetWriter {
               [ColumnChunkField.encryptedColumnMetadata]:
                 chunk.encrypted_column_metadata,
             };
-          }),
+          })),
           [RowGroupField.totalByteSize]: group.total_byte_size,
           [RowGroupField.numRows]: group.num_rows,
-          [RowGroupField.sortingColumns]:
+          [RowGroupField.sortingColumns]: typedList(
             group.sorting_columns?.map((column) => ({
               [SortingColumnField.columnIdx]: column.column_idx,
               [SortingColumnField.descending]: column.descending,
               [SortingColumnField.nullsFirst]: column.nulls_first,
             })),
+          ),
           [RowGroupField.fileOffset]: group.file_offset,
           [RowGroupField.totalCompressedSize]: group.total_compressed_size,
           [RowGroupField.ordinal]: group.ordinal,
         }))),
-        [FileMetaDataField.keyValueMetadata]: metadata?.map((item) => ({
-          [KeyValueField.key]: item.key,
-          [KeyValueField.value]: item.value,
-        })),
+        [FileMetaDataField.keyValueMetadata]: typedList(
+          metadata?.map((item) => ({
+            [KeyValueField.key]: item.key,
+            [KeyValueField.value]: item.value,
+          })),
+        ),
         [FileMetaDataField.createdBy]: this.createdBy,
-        [FileMetaDataField.columnOrders]: this.schema
+        [FileMetaDataField.columnOrders]: typedList(this.schema
           .filter((element) => element.type)
-          .map(() => ({ [ColumnOrderField.typeOrder]: {} })),
+          .map(() => ({ [ColumnOrderField.typeOrder]: {} }))),
       },
       true,
     );

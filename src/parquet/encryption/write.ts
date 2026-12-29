@@ -10,7 +10,7 @@ import {
   createFileKey, encodeFileKey, type EncryptionWriter,
 } from '../../encryption/keys.js';
 import { IcebergError } from '../../errors.js';
-import { compactStruct, type WireStruct } from '../thrift.js';
+import { compactStruct, typedList, type WireStruct } from '../thrift.js';
 import { frame, Module, moduleAAD, trailer } from './modules.js';
 import type { CryptoContext } from './modules.js';
 import { sealParquetBatch } from './seal.js';
@@ -62,7 +62,9 @@ export class EncryptedParquetAppender {
       const candidate = compactStruct({
         ...footer,
         [FileMetaDataField.numRows]: rows,
-        [FileMetaDataField.rowGroups]: this.rowGroups.concat(batch.rowGroups),
+        [FileMetaDataField.rowGroups]: typedList(
+          this.rowGroups.concat(batch.rowGroups),
+        ),
       });
       const tailSize =
         this.crypto.length + parquetGcmModuleOverhead + candidate.length + 8;
@@ -95,7 +97,7 @@ export class EncryptedParquetAppender {
     const footer = compactStruct({
       ...this.footer,
       [FileMetaDataField.numRows]: this.rows,
-      [FileMetaDataField.rowGroups]: this.rowGroups,
+      [FileMetaDataField.rowGroups]: typedList(this.rowGroups),
     });
     const encrypted = frame(
       footer,

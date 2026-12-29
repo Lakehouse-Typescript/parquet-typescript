@@ -15,7 +15,7 @@ import {
 } from '../format.js';
 import { IcebergError } from '../../errors.js';
 import type { BoundingBox, SchemaElement } from '../types.js';
-import { Compact, WireNumber } from '../thrift.js';
+import { Compact, typedList, WireNumber } from '../thrift.js';
 import type {
   ChunkStatistics,
   WrittenColumnMetadata,
@@ -95,45 +95,53 @@ export function columnMetadata(
   const spatial = column.geospatial_statistics;
   return {
     [ColumnMetaDataField.type]: enumId(physicalTypes, column.type),
-    [ColumnMetaDataField.encodings]: column.encodings.map(
-      (encoding) => parquetEncodingId[encoding],
+    [ColumnMetaDataField.encodings]: typedList(
+      column.encodings.map((encoding) => parquetEncodingId[encoding]),
+      Compact.Int,
     ),
-    [ColumnMetaDataField.pathInSchema]: column.path_in_schema,
+    [ColumnMetaDataField.pathInSchema]: typedList(
+      column.path_in_schema, Compact.Binary,
+    ),
     [ColumnMetaDataField.codec]: enumId(codecs, column.codec),
     [ColumnMetaDataField.numValues]: column.num_values,
     [ColumnMetaDataField.totalUncompressedSize]:
       column.total_uncompressed_size,
     [ColumnMetaDataField.totalCompressedSize]: column.total_compressed_size,
-    [ColumnMetaDataField.dataPageOffset]: column.data_page_offset,
-    [ColumnMetaDataField.indexPageOffset]: column.index_page_offset,
-    [ColumnMetaDataField.dictionaryPageOffset]: column.dictionary_page_offset,
-    [ColumnMetaDataField.keyValueMetadata]:
+    [ColumnMetaDataField.keyValueMetadata]: typedList(
       column.key_value_metadata?.map((item) => ({
         [KeyValueField.key]: item.key,
         [KeyValueField.value]: item.value,
       })),
+    ),
+    [ColumnMetaDataField.dataPageOffset]: column.data_page_offset,
+    [ColumnMetaDataField.indexPageOffset]: column.index_page_offset,
+    [ColumnMetaDataField.dictionaryPageOffset]: column.dictionary_page_offset,
     [ColumnMetaDataField.statistics]:
       column.statistics && statistics(element, column.statistics),
-    [ColumnMetaDataField.encodingStats]: column.encoding_stats?.map(
-      (entry) => ({
+    [ColumnMetaDataField.encodingStats]: typedList(
+      column.encoding_stats?.map((entry) => ({
         [PageEncodingStatsField.pageType]: parquetPageTypeId[entry.page_type],
         [PageEncodingStatsField.encoding]: parquetEncodingId[entry.encoding],
         [PageEncodingStatsField.count]: entry.count,
-      }),
+      })),
     ),
     [ColumnMetaDataField.bloomFilterOffset]: column.bloom_filter_offset,
     [ColumnMetaDataField.bloomFilterLength]: column.bloom_filter_length,
     [ColumnMetaDataField.sizeStatistics]: column.size_statistics && {
       [SizeStatisticsField.unencodedByteArrayDataBytes]:
         column.size_statistics.unencoded_byte_array_data_bytes,
-      [SizeStatisticsField.repetitionLevelHistogram]:
-        column.size_statistics.repetition_level_histogram,
-      [SizeStatisticsField.definitionLevelHistogram]:
-        column.size_statistics.definition_level_histogram,
+      [SizeStatisticsField.repetitionLevelHistogram]: typedList(
+        column.size_statistics.repetition_level_histogram, Compact.Long,
+      ),
+      [SizeStatisticsField.definitionLevelHistogram]: typedList(
+        column.size_statistics.definition_level_histogram, Compact.Long,
+      ),
     },
     [ColumnMetaDataField.geospatialStatistics]: spatial && {
       [GeospatialStatisticsField.bbox]: spatial.bbox && bounds(spatial.bbox),
-      [GeospatialStatisticsField.geospatialTypes]: spatial.geospatial_types,
+      [GeospatialStatisticsField.geospatialTypes]: typedList(
+        spatial.geospatial_types, Compact.Int,
+      ),
     },
   };
 }
