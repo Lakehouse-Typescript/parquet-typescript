@@ -357,6 +357,19 @@ with `isAdjustedToUTC` set, midnight means midnight UTC. For example, a DuckDB
 null values unless you set `required: true`. Use a nested schema to describe
 structs, lists, and maps.
 
+Use `id` to keep a field's identity across renames and changes in column order.
+For lists, set `elementId` alongside `element`. Maps use `keyId` and `valueId`.
+Both writers reserve supplied IDs throughout the schema, then allocate unused
+positive integers for the remaining fields. Each ID belongs to one field.
+
+```ts
+const fields = [
+  { id: 81, name: 'reading', type: 'long', required: true },
+  { id: 23, name: 'tags', type: { type: 'list', elementId: 47, element: 'string' } },
+] as const;
+const file = writeParquet(fields, [{ reading: 9007199254740993n, tags: ['cold'] }]);
+```
+
 | Option | What it does |
 | --- | --- |
 | `metadata` | Writes UTF-8 string keys and values in the file footer. |

@@ -291,3 +291,50 @@ test('full validation catches understated covering values and wrong nullability'
     await assert.rejects(validateGeoParquet(file), /covering/);
   }
 });
+
+test('projected bbox scans retain exact IDs, WKB byte orders and empty points', async () => {
+  const fields = [
+    { name: 'id', type: 'long' },
+    { name: 'position', type: 'binary' },
+  ];
+  const ids = [-9223372036854775808n, 9007199254740993n, 9223372036854775807n];
+  const source = ids.map((id, i) => {
+    const point = { type: 'Point', coordinates: i === 1 ? [] : [-4, 7] };
+    const wkb = encodeWKB(point, { littleEndian: i !== 0 });
+    const packet = new Uint8Array(wkb.length + 13).fill(255);
+    packet.set(wkb, 5);
+    return { id, position: packet.subarray(5, 5 + wkb.length) };
+  });
+  const file = writeParquet(fields, source, { pageRowLimit: 1 });
+  for (const edges of ['planar', 'spherical']) {
+    assert.deepEqual(await readParquet(file, {
+      columns: ['id'],
+      filter: { op: 'bbox', column: 'position', bbox: [-4, 7, -4, 7], edges },
+    }), [{ id: ids[0] }, { id: ids[2] }]);
+  }
+});
+
+test('bbox filtering reports non-finite coordinates even with no output columns', async () => {
+  const fields = [{ name: 'position', type: 'binary' }];
+  const cases = [
+    [{ type: 'Point', coordinates: [1, 2] }, 13],
+    [{ type: 'Point', coordinates: [1, 2, 3] }, 21],
+    [{ type: 'MultiPoint', coordinates: [[1, 2], [3, 4]] }, 22],
+    [{ type: 'LineString', coordinates: [[1, 2], [3, 4]] }, 9],
+  ];
+  for (const [geometry, offset] of cases) {
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const position = encodeWKB(geometry);
+      new DataView(position.buffer).setFloat64(offset, value, true);
+      const file = writeParquet(fields, [{ position }]);
+      for (const edges of ['planar', 'spherical']) {
+        await assert.rejects(readParquet(file, {
+          columns: [],
+          filter: {
+            op: 'bbox', column: 'position', bbox: [-5, -5, 5, 5], edges,
+          },
+        }), /Invalid WKB/);
+      }
+    }
+  }
+});

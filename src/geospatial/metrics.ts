@@ -271,7 +271,7 @@ export class GeospatialMetrics {
     return this.fullGeography;
   }
 
-  add(bytes: Uint8Array): void {
+  add(bytes: Uint8Array, checkCoordinates = false): void {
     if (!this.complete) {
       return;
     }
@@ -308,7 +308,7 @@ export class GeospatialMetrics {
             this.poles |= poles;
           }
         },
-      } : undefined);
+      } : undefined, checkCoordinates);
       const interval = longitude?.bounds();
       if (interval) {
         this.longitude?.add(...interval);

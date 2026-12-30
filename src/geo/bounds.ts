@@ -68,8 +68,28 @@ export function metrics(edges: Edges = 'planar') {
 }
 
 export function wkbBounds(bytes: Uint8Array, edges?: Edges) {
+  // A planar XY point is its own envelope. Handle both byte orders and
+  // offsets into pages directly, keeping the same empty-point convention.
+  if (
+    (edges === undefined || edges === 'planar') &&
+    bytes.length === 21 && (bytes[0] === 0 || bytes[0] === 1)
+  ) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const little = bytes[0] === 1;
+    if (view.getUint32(1, little) === 1) {
+      const x = view.getFloat64(5, little);
+      const y = view.getFloat64(13, little);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        return { xmin: x, ymin: y, xmax: x, ymax: y };
+      }
+      if (Number.isNaN(x) && Number.isNaN(y)) {
+        return undefined;
+      }
+      throw new ParquetError('CORRUPT_DATA', 'Invalid WKB point');
+    }
+  }
   const stats = metrics(edges);
-  stats.add(bytes);
+  stats.add(bytes, true);
   if (!stats.valid) {
     throw new ParquetError(
       'CORRUPT_DATA',

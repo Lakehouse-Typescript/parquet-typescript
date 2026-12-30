@@ -10,6 +10,7 @@ import { storedParquetPrimitive } from './parquet/read/layout.js';
 import { parquetListElement } from './parquet/schema.js';
 import type { SchemaTree } from './parquet/types.js';
 import { writeNullColumns } from './parquet/write/types.js';
+import { fileChildCount } from './values/file.js';
 
 import type {
   ParquetColumn,
@@ -23,7 +24,44 @@ export const emptySchema: Schema = {
 };
 
 export function writeSchema(fields: ParquetSchema): Schema {
+  // Reserve IDs throughout the tree before assigning any implicit ones.
+  const reserved = new Set<number>();
+  function reserve(type: ParquetType, id?: number) {
+    if (id !== undefined) {
+      if (!Number.isSafeInteger(id)) {
+        throw new IcebergError('INVALID_ARGUMENT', 'Expected integer field ID');
+      }
+      reserved.add(id);
+      if (type === 'file') {
+        for (let n = 1; n <= fileChildCount; n++) {reserved.add(id + n);}
+      }
+    }
+    if (typeof type === 'string') {return;}
+    switch (type.type) {
+      case 'struct':
+        for (const field of type.fields) {reserve(field.type, field.id);}
+        break;
+      case 'list':
+        reserve(type.element, type.elementId);
+        break;
+      case 'map':
+        reserve(type.key, type.keyId);
+        reserve(type.value, type.valueId);
+        break;
+    }
+  }
+  for (const field of fields) {reserve(field.type, field.id);}
   let nextId = 1;
+  function assign(type: ParquetType, id?: number) {
+    if (id !== undefined) {return id;}
+    // A file value stores its six children immediately after the parent.
+    const children = type === 'file' ? fileChildCount : 0;
+    let start = nextId;
+    while (nextId <= start + children) {
+      if (reserved.has(nextId++)) {start = nextId;}
+    }
+    return start;
+  }
   const convertType = (type: ParquetType): IcebergType => {
     if (typeof type === 'string') {return type;}
     switch (type.type) {
@@ -32,20 +70,23 @@ export function writeSchema(fields: ParquetSchema): Schema {
       case 'list':
         return {
           type: 'list',
-          'element-id': nextId++,
+          'element-id': assign(type.element, type.elementId),
           element: convertType(type.element),
           'element-required': type.elementRequired ?? false,
         };
       case 'map':
         return {
-          type: 'map', 'key-id': nextId++, key: convertType(type.key),
-          'value-id': nextId++, value: convertType(type.value),
+          type: 'map',
+          'key-id': assign(type.key, type.keyId), key: convertType(type.key),
+          'value-id': assign(type.value, type.valueId),
+          value: convertType(type.value),
           'value-required': type.valueRequired ?? false,
         };
     }
   };
-  const convertField = ({ name, type, required }: ParquetField): Field => ({
-    id: nextId++, name, required: required ?? false, type: convertType(type),
+  const convertField = ({ id, name, type, required }: ParquetField): Field => ({
+    id: assign(type, id), name, required: required ?? false,
+    type: convertType(type),
   });
   const schema = {
     ...emptySchema, fields: fields.map(convertField), [writeNullColumns]: true,

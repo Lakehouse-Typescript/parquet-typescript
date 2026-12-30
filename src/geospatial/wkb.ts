@@ -58,11 +58,37 @@ interface PolarBounds {
   polygon(poles: number | undefined): void;
 }
 
+type CoordinateVisitor = (axis: number, value: number) => void;
+
+function visitPoint(
+  view: DataView, offset: number, little: boolean, dimensions: number,
+  coordinate: CoordinateVisitor | undefined, checkCoordinates: boolean,
+  allowEmpty: boolean,
+): Point {
+  const position: Point = [
+    view.getFloat64(offset, little),
+    view.getFloat64(offset + 8, little),
+  ];
+  // Only a Point record may use an all-NaN position to mean EMPTY.
+  const empty = allowEmpty && Number.isNaN(position[0]);
+  const width = ordinateCount[dimensions]!;
+  for (let i = 0; i < width; i++) {
+    const value = position[i] ?? view.getFloat64(offset + 8 * i, little);
+    if (checkCoordinates &&
+        !(empty ? Number.isNaN(value) : Number.isFinite(value))) {
+      throw new InvalidWkb('Invalid WKB coordinate');
+    }
+    coordinate?.(i === 2 && dimensions === 2 ? 3 : i, value);
+  }
+  return position;
+}
+
 export function visitWkb(
   bytes: Uint8Array,
-  coordinate?: (axis: number, value: number) => void,
+  coordinate?: CoordinateVisitor,
   edge?: (from: Point, to: Point) => void,
   polar?: PolarBounds,
+  checkCoordinates = false,
 ) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 0;
@@ -85,16 +111,13 @@ export function visitWkb(
     littleEndian: boolean,
     dimensions: number,
     width: number,
+    allowEmpty = false,
   ): Point {
-    const position: Point = [
-      view.getFloat64(offset, littleEndian),
-      view.getFloat64(offset + 8, littleEndian),
-    ];
-    for (let i = 0; i < width; i++) {
-      const axis = i === 2 && dimensions === 2 ? 3 : i;
-      coordinate?.(axis, view.getFloat64(offset, littleEndian));
-      offset += 8;
-    }
+    const position = visitPoint(
+      view, offset, littleEndian, dimensions,
+      coordinate, checkCoordinates, allowEmpty,
+    );
+    offset += width * 8;
     return position;
   }
 
@@ -162,7 +185,7 @@ export function visitWkb(
       geometryType(code, expectedKinds, expectedDimensions);
     if (kind === 1) {
       requireBytes(width * 8);
-      point(littleEndian, dimensions, width);
+      point(littleEndian, dimensions, width, true);
     } else if (kind === 2) {
       sequence(littleEndian, dimensions, width, false);
     } else if (kind === 3 || kind === 17) {

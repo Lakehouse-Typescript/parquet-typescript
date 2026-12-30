@@ -10,15 +10,24 @@ export interface ParquetColumnBatch {
 
 export type ParquetType = Exclude<Primitive, 'uint32' | 'uint64'>
   | { type: 'struct'; fields: readonly ParquetField[] }
-  | { type: 'list'; element: ParquetType; elementRequired?: boolean }
+  | {
+      type: 'list';
+      element: ParquetType;
+      elementId?: number;
+      elementRequired?: boolean;
+    }
   | {
       type: 'map';
       key: ParquetType;
+      keyId?: number;
       value: ParquetType;
+      valueId?: number;
       valueRequired?: boolean;
     };
 
 export interface ParquetField {
+  /** Stable Parquet field ID. Omit to allocate an unused positive ID. */
+  id?: number;
   name: string;
   type: ParquetType;
   required?: boolean;
