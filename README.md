@@ -6,7 +6,8 @@ package runs in Node.js and, with a compatible bundler, in browsers and
 Workers.
 
 Node.js 22.15+ · [`parquet-typescript` on npm][npm-package] ·
-[Quick start](#quick-start) · [Features][features] · [Ecosystem][ecosystem] ·
+[Quick start](#quick-start) · [CLI](#command-line) · [Features][features] ·
+[Ecosystem][ecosystem] ·
 [Apache 2.0](LICENSE)
 
 [![npm version][npm-version]][npm-package]
@@ -80,6 +81,16 @@ header, trailer and footer.
 
 [Stream a preview and set a footer budget](docs/range-reads.md) to control
 how much data the reader fetches.
+
+## Command line
+
+Use `npx geoparquet --help` for options and `npx geoparquet --version` to
+check the installed version.
+
+After creating `cities.parquet`, run
+`npx geoparquet info cities.parquet --json` to inspect the geometry metadata.
+Use `npx geoparquet validate cities.parquet` to check the file before sharing
+it.
 
 [Nested fields](docs/api.md#select-fields-inside-a-struct) ·
 [Reader and writer options](docs/api.md#read-options) ·
