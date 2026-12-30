@@ -49,6 +49,8 @@ export type ParquetReadLimits = ParquetReadLimitOptions &
 export interface ParquetReadOptions {
   /** Strings select names. Paths select struct fields through any lists. */
   columns?: readonly ParquetColumn[];
+  /** Merge adjacent reads while keeping gaps between selected chunks out. */
+  exactRanges?: boolean;
   /** Filter before projection and limit using row-group and page statistics. */
   filter?: ParquetFilter;
   limit?: number | bigint;
@@ -94,6 +96,7 @@ function readOptions(
 ) {
   const supported = new Set([
     'columns', 'filter', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency',
+    'exactRanges',
   ]);
   for (const key of Object.keys(options)) {
     if (!supported.has(key)) {
@@ -103,7 +106,14 @@ function readOptions(
     }
   }
   const { limit, signal, readLimits, rowGroupConcurrency } = options;
+  if (options.exactRanges !== undefined &&
+    typeof options.exactRanges !== 'boolean') {
+    throw new IcebergError(
+      'INVALID_ARGUMENT', 'exactRanges must be a boolean',
+    );
+  }
   const projection = prepareProjection(options.columns);
+  const exactRanges = projection?.nested || options.exactRanges;
   const columns = projection?.names;
   const filter = options.filter === undefined
     ? undefined : prepareFilter(options.filter, columns, columnar);
@@ -114,9 +124,9 @@ function readOptions(
       parquetPruning: filter.pruning,
       selectRow: filter.selectRow,
     }),
-    ...((filter || columns?.length === 0 || projection?.nested) &&
+    ...((filter || columns?.length === 0 || exactRanges) &&
       { parquetFooterWindow: 8 }),
-    ...(projection?.nested && { parquetExactRanges: true }),
+    ...(exactRanges && { parquetExactRanges: true }),
     ...(limit !== undefined && { limit }),
     ...(signal && { parquetReadSignal: signal }),
     ...(readLimits && { readLimits }),

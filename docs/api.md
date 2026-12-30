@@ -283,6 +283,7 @@ all-null chunks.
 | `filter` | Tests rows before projection and the output limit. |
 | `limit` | Maximum matching rows to return. `0` skips file reads. |
 | `signal` | Cancels the read and is passed to the range source. |
+| `exactRanges` | Merge only adjacent or overlapping data ranges. |
 | `rowGroupConcurrency` | Loads row groups in parallel, preserving file order. |
 | `readLimits` | Controls how much data the reader can read or decode. |
 

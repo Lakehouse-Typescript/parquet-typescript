@@ -19,11 +19,18 @@ const file = {
     return bytes.subarray(offset, offset + length);
   },
 };
-const preview = streamParquet(file, { columns: ['message'], limit: 1 });
+const preview = streamParquet(file, {
+  columns: ['message'], limit: 1, exactRanges: true,
+});
 for await (const row of preview) {
   console.log(row.message);
 }
 ```
+
+Use `exactRanges: true` to save bandwidth when other columns sit between the
+selected columns. The reader fetches the trailer and footer separately and
+merges adjacent or overlapping data ranges. The default for flat columns
+also combines nearby reads to reduce the number of requests.
 
 For a struct, pass `columns: [['event', 'id']]` to fetch the ID and skip
 sibling data such as a large payload.
