@@ -281,3 +281,24 @@ test('falls back to a full projection for dense keys without rereading the key',
     .map(({ payload }) => ({ payload })));
   assert.ok(file.fetched <= bytes.length, 'read ' + file.fetched + ' bytes');
 });
+
+test('keeps clustered matches selective beyond 256 runs and filters gaps before limit', async () => {
+  const rows = Array.from({ length: 8192 }, (_, id) => ({
+    key: id % 4096 < 640 && id % 2 === 0 ? 1 : id % 2 * 4,
+    payload: new Uint8Array(256).fill(id % 251),
+  }));
+  const bytes = writeParquet([
+    { name: 'key', type: 'int', required: true },
+    { name: 'payload', type: 'binary', required: true },
+  ], rows, {
+    compression: 'uncompressed', pageRowLimit: 128,
+    columnEncodings: { key: 'plain', payload: 'plain' },
+  });
+  const expected = rows.filter(row => row.key === 1).map(({ payload }) => ({ payload }));
+  const options = { columns: ['payload'], filter: { column: 'key', op: 'eq', value: 1 } };
+  const file = countedFile(bytes);
+  assert.deepEqual(await readParquet(file, options), expected);
+  assert.ok(file.fetched < bytes.length / 3, 'read ' + file.fetched);
+  const stream = streamParquet(countedFile(bytes), { ...options, limit: 333 });
+  assert.deepEqual(await Array.fromAsync(stream), expected.slice(0, 333));
+});

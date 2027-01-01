@@ -45,6 +45,24 @@ function scalarMatcher(filter: ParquetFilter) {
   };
 }
 
+// These are candidate rows. The projection still applies the full predicate.
+// Keep nearby hits together when many short runs would force a full read.
+function compactCandidates(ranges: PageRanges, rowCount: number): boolean {
+  const maxGap = Math.min(64, Math.ceil(rowCount / 1024));
+  let count = 0;
+  for (const range of ranges) {
+    const previous = ranges[count - 1];
+    if (previous && range[0] - previous[1] <= maxGap) {
+      previous[1] = range[1];
+    } else {
+      ranges[count++] = range;
+    }
+  }
+  ranges.length = count;
+  // Only continue if the next compaction is at least 128 runs away.
+  return count <= 128;
+}
+
 function parquetMatchingRows(
   batch: RowBatch,
   filter: ParquetFilter,
@@ -68,7 +86,8 @@ function parquetMatchingRows(
     } else {
       ranges.push([index, index + 1]);
     }
-    if (++matched * 4 > columns.rowCount || ranges.length > 256) {
+    if (++matched * 4 > columns.rowCount ||
+      (ranges.length > 256 && !compactCandidates(ranges, columns.rowCount))) {
       return;
     }
   }
