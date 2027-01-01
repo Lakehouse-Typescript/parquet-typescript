@@ -196,7 +196,7 @@ available name. Set a string for an explicit name. Use a covering for
 non-wrapping envelopes. Sorting nearby features together helps row-group
 and page indexes skip remote reads. Native points and 2.0 spatial columns
 can also use their own statistics. Files containing only null or empty
-geometries have no finite extent.
+geometries omit the finite extent.
 
 The ordinary Parquet APIs also accept a spatial predicate. For example,
 `{ op: 'bbox', column: 'geometry', bbox: [13, 52, 14, 53] }` filters WKB.
