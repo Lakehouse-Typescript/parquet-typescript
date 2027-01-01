@@ -5,9 +5,9 @@ import type { BinaryOutput } from './public-binary.js';
 import { readParquetInputs } from './parquet/read/decode.js';
 import type { ParquetFileReadOptions } from './parquet/read/decode.js';
 import type { RowBatch, RowBatchColumns } from './rows/batches.js';
-import type { ParquetColumnBatch } from './schema-types.js';
-
-type Vector = ParquetColumnBatch['columns'][string];
+import type {
+  ParquetColumnBatch, ParquetVector as Vector,
+} from './schema-types.js';
 
 function vectors(
   names: readonly string[], values: readonly Vector[], count: number,

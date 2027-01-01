@@ -6,7 +6,8 @@ package runs in Node.js and, with a compatible bundler, in browsers and
 Workers.
 
 Node.js 22.15+ · [`parquet-typescript` on npm][npm-package] ·
-[Quick start](#quick-start) · [CLI](#command-line) · [Features][features] ·
+[Quick start](#quick-start) · [Install from source](#install-from-source) ·
+[CLI](#command-line) · [Features][features] ·
 [Ecosystem][ecosystem] ·
 [Apache 2.0](LICENSE)
 
@@ -59,6 +60,13 @@ Run `node example.mjs` to see `started` and `finished` on separate lines. The
 [file example](docs/api.md#read-and-write-a-local-file) shows how to save the
 bytes to disk.
 
+TypeScript infers the projected field names for `readParquet`,
+`streamParquet`, and `streamParquetBatches`. In this example, each row has
+a `message` field. Use `as const` to preserve names in a reusable column list.
+For names chosen at runtime, check each vector before using it, for example
+`batch.columns.id?.length`. Row values have type `unknown` until you check them
+against the file schema.
+
 ## Read and write GeoParquet
 
 Convert a GeoJSON collection and select places by bounding box.
@@ -81,6 +89,18 @@ header, trailer and footer.
 
 [Stream a preview and set a footer budget](docs/range-reads.md) to control
 how much data the reader fetches.
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `geoparquet` CLI.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+"$app/node_modules/.bin/geoparquet" --version
+```
 
 ## Command line
 

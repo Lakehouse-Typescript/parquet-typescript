@@ -3,9 +3,17 @@ import type { Primitive } from './metadata/primitive-types.js';
 /** A literal name or a path through struct fields, including list elements. */
 export type ParquetColumn = string | readonly string[];
 
-export interface ParquetColumnBatch {
+export type ParquetRow<Name extends string = string> = Record<Name, unknown>;
+
+export type ParquetVector = readonly unknown[] | Int32Array;
+
+export interface ParquetColumnBatch<Name extends string = string> {
   readonly rowCount: number;
-  readonly columns: Readonly<Record<string, readonly unknown[] | Int32Array>>;
+  /** A lookup by an arbitrary name can miss the file's actual columns. */
+  readonly columns: {
+    readonly [Key in Name]: Record<never, never> extends Record<Key, unknown>
+      ? ParquetVector | undefined : ParquetVector;
+  };
 }
 
 export type ParquetType = Exclude<Primitive, 'uint32' | 'uint64'>

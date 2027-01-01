@@ -154,6 +154,19 @@ On a range source the reader skips the other item fields. Use
 
 ## Read column batches
 
+TypeScript tracks the names in a literal projection. A fixed name stays
+available before or after a spread of optional columns. Use optional chaining
+for names chosen at runtime or read from the file schema.
+
+```ts
+const extra: ('price' | 'sku')[] = includePrice ? ['price'] : [];
+for await (const batch of streamParquetBatches(bytes, {
+  columns: ['id', ...extra],
+})) {
+  console.log(batch.columns.id.length, batch.columns.price?.length);
+}
+```
+
 Use `streamParquetBatches` for analytics that consume whole columns. Each
 batch owns its vectors and contains at most `batchRows` rows (default 8192).
 The reader uses column cursors where available. Required integer projections

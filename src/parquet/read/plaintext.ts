@@ -330,9 +330,8 @@ export async function openParquetFileReader(
     );
   if (cached?.kind === 'footer') {
     checkReadLimit(
-      entry.metadata.metadata_length,
-      parquetFooterLimit(maxFooterBytes),
-      'Parquet footer',
+      entry.metadata.metadata_length, parquetFooterLimit(maxFooterBytes),
+      'Parquet footer', 'bytes', 'parquetFooterBytes',
     );
   }
   if (cachedFile && !cached) {

@@ -1,3 +1,4 @@
+import { captureReadLimits } from '../io/read-limits.js';
 import { ParquetError, invalidMetadata } from '../errors.js';
 import type { ParquetInput, ParquetReadOptions } from '../index.js';
 import { streamParquet } from '../index.js';
@@ -144,6 +145,7 @@ export async function validateGeoParquet(
   input: ParquetInput,
   options: Pick<ParquetReadOptions, 'signal' | 'readLimits'> = {},
 ): Promise<GeoParquetInfo> {
+  options = captureReadLimits(options);
   const { source, info, decode, layout, cover } = await openGeo(
     input,
     options,

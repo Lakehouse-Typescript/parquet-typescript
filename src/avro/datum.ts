@@ -1,7 +1,7 @@
 import { IcebergError } from '../errors.js';
 import { WireCursor } from './wire-cursor.js';
 import { MAX_BLOCK_BYTES } from './block-codecs.js';
-import { checkReadLimit } from '../io/read-limits.js';
+import { checkReadLimit, checkWriteLimit } from '../io/read-limits.js';
 
 export const maxAvroCollectionItems = 1_000_000;
 
@@ -12,7 +12,7 @@ export class AvroCollectionBudget {
 
   take(count: number): void {
     const items = this.items + count;
-    checkReadLimit(items, this.limit, 'Avro collection item', 'items');
+    checkWriteLimit(items, this.limit, 'Avro collection item', 'items');
     this.items = items;
   }
 }

@@ -1,4 +1,3 @@
-export { TruncatedAvroRecord } from './avro/wire-cursor.js';
 export { ParquetError, IcebergError, getIcebergErrorCode } from './errors.js';
 export type {
   IcebergErrorCode, IcebergErrorCode as ParquetErrorCode,
@@ -10,7 +9,11 @@ export {
 export { ParquetPageLimitError } from './parquet/write/page-limits.js';
 export {
   InvalidWkb,
+  TruncatedAvroRecord,
   ParquetDataSizeLimitError,
   ParquetEncryptionSizeError,
 } from './error-definitions.js';
 export { isParquetError } from './errors.js';
+export {
+  ParquetReadLimitError, isParquetReadLimitError,
+} from './io/read-limits.js';

@@ -16,7 +16,7 @@ import type {
   RecordLayout,
 } from './layout.js';
 import { validateAvroSchema, type AvroSchema } from './schema.js';
-import { TruncatedAvroRecord } from './wire-cursor.js';
+import { TruncatedAvroRecord } from '../error-definitions.js';
 
 export { readAvroCollection } from './datum.js';
 export type { AvroCursor as AvroArrayCursor } from './datum.js';

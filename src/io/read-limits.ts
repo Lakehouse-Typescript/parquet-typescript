@@ -1,4 +1,4 @@
-import { IcebergError } from '../errors.js';
+import { IcebergError, ParquetError } from '../errors.js';
 import {
   defaultParquetFooterBytes, maxParquetFooterBytes,
 } from '../parquet/format.js';
@@ -35,7 +35,7 @@ export interface ParquetReadLimitOptions {
   parquetPageValues?: number;
 }
 
-export function parquetFooterLimit(value: number | undefined): number {
+export function parquetFooterLimit(value: unknown): number {
   const limit = readLimit(
     value, defaultParquetFooterBytes, 'parquetFooterBytes',
   );
@@ -73,6 +73,69 @@ export interface ReadLimits extends RangeReadLimitOptions, AvroReadLimitOptions,
   equalityDeleteKeyBytes?: number;
 }
 
+export type ParquetReadLimits = ParquetReadLimitOptions &
+  ParquetReadAheadLimitOptions & RangeReadLimitOptions;
+
+const limitNames = {
+  inFlightReadBytes: true,
+  readAheadBufferBytes: true,
+  parquetFooterBytes: true,
+  parquetStoredPageBytes: true,
+  parquetDecodedPageBytes: true,
+  parquetPageValues: true,
+} satisfies Record<keyof ParquetReadLimits, true>;
+
+function isLimitName(name: string): name is keyof ParquetReadLimits {
+  return Object.hasOwn(limitNames, name);
+}
+
+const knownLimits = Object.keys(limitNames).filter(isLimitName);
+
+/** Check budget names and values while preserving reader defaults. */
+export function validateParquetReadLimits(
+  limits: unknown,
+): asserts limits is ParquetReadLimits | undefined {
+  copyReadLimits(limits);
+}
+
+export function copyReadLimits(limits: unknown): ParquetReadLimits | undefined {
+  if (limits === undefined) {
+    return;
+  }
+  if (!limits || typeof limits !== 'object' || Array.isArray(limits)) {
+    throw new IcebergError('INVALID_ARGUMENT', 'Expected a readLimits object');
+  }
+  for (const name of Object.keys(limits)) {
+    if (!isLimitName(name)) {
+      throw new IcebergError('INVALID_ARGUMENT', `Unknown read limit: ${name}`);
+    }
+  }
+  const copy: ParquetReadLimits = {};
+  for (const name of knownLimits) {
+    if (!(name in limits)) {
+      continue;
+    }
+    const value: unknown = Reflect.get(limits, name);
+    if (value !== undefined) {
+      copy[name] = name === 'parquetFooterBytes'
+        ? parquetFooterLimit(value) : readLimit(value, 1, name);
+    }
+  }
+  return copy;
+}
+
+export function captureReadLimits<
+  Options extends { readLimits?: ParquetReadLimits | undefined },
+>(options: Options): Options {
+  const copy = { ...options };
+  const limits = Object.hasOwn(copy, 'readLimits')
+    ? copy.readLimits : options.readLimits;
+  if (limits !== undefined) {
+    copy.readLimits = copyReadLimits(limits);
+  }
+  return copy;
+}
+
 export function hasAvroReadLimits(
   limits: AvroReadLimitOptions | undefined,
 ): boolean {
@@ -106,14 +169,14 @@ export function hasOrcReadLimits(
 }
 
 export function readLimit(
-  value: number | undefined,
+  value: unknown,
   fallback: number,
   name: string,
 ): number {
   if (value === undefined) {
     return fallback;
   }
-  if (!Number.isSafeInteger(value) || value < 1) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
     throw new IcebergError(
       'INVALID_ARGUMENT',
       `${name} must be a positive safe integer`,
@@ -122,7 +185,57 @@ export function readLimit(
   return value;
 }
 
+function limitMessage(
+  actual: number | bigint, limit: number, resource: string, unit: string,
+): string {
+  return `${resource} limit exceeded ` +
+    `(${actual} ${unit}, limit ${limit} ${unit})`;
+}
+
+/** A measured read exceeded a configured or built-in allowance. */
+export class ParquetReadLimitError extends ParquetError<'DATA_SIZE_LIMIT'> {
+  constructor(
+    readonly resource: string,
+    readonly actual: number | bigint,
+    readonly limit: number,
+    readonly unit = 'bytes',
+    /** Public setting for this measurement, when available. */
+    readonly limitName?: keyof ParquetReadLimits,
+  ) {
+    super('DATA_SIZE_LIMIT', limitMessage(actual, limit, resource, unit));
+    this.name = 'ParquetReadLimitError';
+  }
+}
+
+/** Match a measured limit failure, optionally for specific resources. */
+export function isParquetReadLimitError<Resource extends string>(
+  error: unknown, resource: Resource, ...others: Resource[]
+): error is ParquetReadLimitError & { readonly resource: Resource };
+export function isParquetReadLimitError(
+  error: unknown, ...resources: string[]
+): error is ParquetReadLimitError;
+export function isParquetReadLimitError(
+  error: unknown, ...resources: string[]
+): error is ParquetReadLimitError {
+  return error instanceof ParquetReadLimitError &&
+    (resources.length === 0 || resources.includes(error.resource));
+}
+
 export function checkReadLimit(
+  actual: number | bigint,
+  limit: number,
+  resource: string,
+  unit = 'bytes',
+  limitName?: keyof ParquetReadLimits,
+): void {
+  if (actual > limit) {
+    throw new ParquetReadLimitError(
+      resource, actual, limit, unit, limitName,
+    );
+  }
+}
+
+export function checkWriteLimit(
   actual: number | bigint,
   limit: number,
   resource: string,
@@ -130,8 +243,7 @@ export function checkReadLimit(
 ): void {
   if (actual > limit) {
     throw new IcebergError(
-      'DATA_SIZE_LIMIT',
-      `${resource} limit exceeded (${actual} ${unit}, limit ${limit} ${unit})`,
+      'DATA_SIZE_LIMIT', limitMessage(actual, limit, resource, unit),
     );
   }
 }

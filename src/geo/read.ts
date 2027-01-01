@@ -1,3 +1,4 @@
+import { captureReadLimits } from '../io/read-limits.js';
 import { ParquetError } from '../errors.js';
 import { readParquetLayout, streamParquet } from '../index.js';
 import type {
@@ -220,9 +221,15 @@ async function* scan(
   }
 }
 
-export async function* streamGeoParquetRows(
+export function streamGeoParquetRows(
   input: ParquetInput,
   options: GeoParquetReadOptions = {},
+): AsyncGenerator<Row> {
+  return geoRows(input, captureReadLimits(options));
+}
+
+async function* geoRows(
+  input: ParquetInput, options: GeoParquetReadOptions,
 ): AsyncGenerator<Row> {
   const file = await openGeo(input, options);
   yield* scan(
@@ -249,9 +256,15 @@ export function readGeoParquetRows(
 }
 
 /** Stream one GeoJSON feature per selected row. */
-export async function* streamGeoParquet(
+export function streamGeoParquet(
   input: ParquetInput,
   options: GeoParquetReadOptions = {},
+): AsyncGenerator<Feature> {
+  return geoFeatures(input, captureReadLimits(options));
+}
+
+async function* geoFeatures(
+  input: ParquetInput, options: GeoParquetReadOptions,
 ): AsyncGenerator<Feature> {
   const file = await openGeo(input, options);
   const name = options.geometryColumn ?? file.info.geo.primary_column;

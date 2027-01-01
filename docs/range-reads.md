@@ -64,12 +64,40 @@ The result reports `rowCount` as a bigint,
 size. The footer budget applies to the serialized metadata. Use `limit` on
 `readParquet` or `streamParquet` to bound the rows decoded afterward.
 
+Set each budget to a positive safe integer. Readers capture these settings at
+the call site, so a stream keeps its original budget across iterations.
+`validateParquetReadLimits(value)` checks names and values before a read and
+narrows configuration from JSON to `ParquetReadLimits | undefined`. Omitted
+settings use the reader defaults. A row `limit` of zero returns an empty result.
+
 ## Narrow caught errors
 
 Import `isParquetError` from `parquet-typescript` or
 `parquet-typescript/errors`. `isParquetError(error, 'CORRUPT_DATA')` narrows
 `error.icebergCode` to `'CORRUPT_DATA'`. Pass several values to match any of
 them, or just `error` to match the class.
+
+Use `isParquetReadLimitError(error)` from either entry point to inspect a
+measured read. The error carries `resource`, `actual`, `limit`, and `unit`,
+along with the `DATA_SIZE_LIMIT` code. For configurable budgets,
+`error.limitName` identifies a key in `ParquetReadLimits`. Both dictionary
+and data pages report `parquetPageValues` for their value count. The
+`resource` field identifies which page triggered the check. Internal
+ceilings can leave `limitName` undefined.
+
+```js
+import { isParquetReadLimitError } from 'parquet-typescript';
+
+try {
+  await readParquetMetadata(file, { readLimits });
+} catch (error) {
+  if (isParquetReadLimitError(error) &&
+      error.limitName === 'parquetFooterBytes') {
+    console.log(error.resource, error.actual, error.limit, error.unit);
+  }
+  throw error;
+}
+```
 
 ## Development
 

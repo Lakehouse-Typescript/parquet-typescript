@@ -1,3 +1,11 @@
+import { IcebergError } from './errors.js';
+
+export class TruncatedAvroRecord extends IcebergError<'CORRUPT_DATA'> {
+  constructor() {
+    super('CORRUPT_DATA', 'Truncated Avro record');
+  }
+}
+
 export class InvalidWkb extends Error {}
 
 export class ParquetDataSizeLimitError extends Error {

@@ -425,3 +425,27 @@ test('binary WKB keeps byte order, types and bounds in both row writers', async 
     /Row 0, geometry:.*WKB/,
   );
 });
+
+test('GeoParquet streams capture budgets before iteration', async () => {
+  const input = writeGeoParquet(layer(feature(point(1, 2))));
+  for (const stream of [streamGeoParquet, streamGeoParquetRows]) {
+    const options = {};
+    const initial = stream(input, options);
+    options.readLimits = { parquetFooterBytes: 1 };
+    assert.equal((await Array.fromAsync(initial)).length, 1);
+
+    const readLimits = { parquetFooterBytes: 1 };
+    let accesses = 0;
+    const rows = stream(input, {
+      get readLimits() {
+        accesses++;
+        return readLimits;
+      },
+    });
+    assert.equal(accesses, 1);
+    readLimits.parquetFooterBytes = input.length;
+    await assert.rejects(rows.next(), {
+      resource: 'Parquet footer', limit: 1,
+    });
+  }
+});

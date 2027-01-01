@@ -1,3 +1,4 @@
+import { TruncatedAvroRecord } from '../error-definitions.js';
 import { IcebergError } from '../errors.js';
 export interface AvroCachedText {
   /** Triples of wire start, wire end, and end in the joined string. */
@@ -45,12 +46,6 @@ export class RootTextCapture {
       text: this.parts.join(''),
       bytes: this.offsets.byteLength + this.textLength * 2 + 128,
     };
-  }
-}
-
-export class TruncatedAvroRecord extends IcebergError<'CORRUPT_DATA'> {
-  constructor() {
-    super('CORRUPT_DATA', 'Truncated Avro record');
   }
 }
 

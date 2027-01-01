@@ -179,7 +179,126 @@ try {
     input: file, encoding: 'utf8',
   });
   assert.deepEqual(JSON.parse(back), JSON.parse(cities));
-  await writeFile(join(scratch, 'smoke.mts'), exercise);
+  await writeFile(join(scratch, 'smoke.mts'), exercise + `
+import {
+  streamParquet, streamParquetBatches, readParquetLayout,
+  validateParquetReadLimits, type ParquetReadLimits,
+  type ParquetFileMetadata, type ParquetSchemaTree, type ParquetRow,
+  type ParquetBatchReadOptions, type ParquetColumnBatch, type ParquetVector,
+} from 'parquet-typescript';
+import { isParquetReadLimitError } from 'parquet-typescript/errors';
+declare const budget: unknown;
+validateParquetReadLimits(budget);
+const limits: ParquetReadLimits | undefined = budget;
+declare const caught: unknown;
+if (isParquetReadLimitError(caught, 'Parquet footer')) {
+  const resource: 'Parquet footer' = caught.resource;
+  const name: keyof ParquetReadLimits | undefined = caught.limitName;
+  const actual: number | bigint = caught.actual;
+  const code: 'DATA_SIZE_LIMIT' = caught.icebergCode;
+}
+const layout = await readParquetLayout(bytes);
+const meta: ParquetFileMetadata = layout.metadata;
+const tree: ParquetSchemaTree = layout.tree;
+const projected: ParquetRow<'value'> = selected[0];
+// @ts-expect-error Filter-only fields stay outside the projection.
+void selected[0].id;
+// @ts-expect-error A nested id belongs to the event field.
+void row.id;
+for await (const record of streamParquet(bytes, { columns: ['value'] })) {
+  const value: unknown = record.value;
+  // @ts-expect-error The row stream selects value.
+  void record.id;
+}
+for await (const batch of streamParquetBatches(bytes, { columns: ['id'] })) {
+  const size: number = batch.columns.id.length;
+  // @ts-expect-error The batch stream selects id.
+  void batch.columns.value;
+}
+declare const name: 'id' | 'value';
+const columns = [name, 'label'] as const;
+const [single] = await readParquet(bytes, { columns });
+// @ts-expect-error The selected name can be value.
+const required: ParquetRow<'id'> = single;
+const label: ParquetRow<'label'> = single;
+for await (const batch of streamParquetBatches(bytes, { columns })) {
+  const size: number = batch.columns.label.length;
+  const maybeSize: number | undefined = batch.columns.id?.length;
+  // @ts-expect-error Only the selected vector is present.
+  void batch.columns.id.length;
+}
+const choice = name === 'id' ? ['id'] as const : ['value'] as const;
+for await (const record of streamParquet(bytes, { columns: choice })) {
+  // @ts-expect-error The chosen tuple selects just one field.
+  const both: ParquetRow<'id' | 'value'> = record;
+}
+for await (const batch of streamParquetBatches(bytes, { columns: choice })) {
+  // @ts-expect-error Only one of the vectors is selected.
+  void batch.columns.value.length;
+}
+const paths = [[name, 'nested']] as const;
+for await (const batch of streamParquetBatches(bytes, { columns: paths })) {
+  // @ts-expect-error The selected root is determined at runtime.
+  void batch.columns.id.length;
+}
+declare const dynamic: ('id' | 'value')[];
+for await (const batch of streamParquetBatches(bytes, { columns: dynamic })) {
+  // @ts-expect-error A dynamic array can omit any of its possible names.
+  void batch.columns.id.length;
+}
+declare const widened: ParquetBatchReadOptions;
+for await (const batch of streamParquetBatches(bytes, widened)) {
+  const values: ParquetVector | undefined = batch.columns.id;
+  // @ts-expect-error The options can omit id even under plain strict mode.
+  void batch.columns.id.length;
+}
+for await (const batch of streamParquetBatches(bytes)) {
+  // @ts-expect-error The file determines its column names.
+  void batch.columns.missing.length;
+}
+declare const tail: readonly ('label' | 'value')[];
+const prefixed = ['id', ...tail] as const;
+for await (const batch of streamParquetBatches(bytes, { columns: prefixed })) {
+  const known: ParquetColumnBatch<'id'> = batch;
+  const size: number = batch.columns.id.length;
+  const extra: number | undefined = batch.columns.label?.length;
+  // @ts-expect-error A variable tail can be empty.
+  void batch.columns.value.length;
+  // @ts-expect-error Only the three possible names are visible.
+  void batch.columns.other;
+}
+const [head] = await readParquet(bytes, { columns: prefixed });
+const known: ParquetRow<'id'> = head;
+// @ts-expect-error The label lives in the optional tail.
+const extra: ParquetRow<'label'> = head;
+const suffix = ['fixed', ...tail, 'id', ['event', 'name']] as const;
+for await (const batch of streamParquetBatches(bytes, { columns: suffix })) {
+  const event: number = batch.columns.event.length;
+  const id: number = batch.columns.id.length;
+  const fixed: number = batch.columns.fixed.length;
+  // @ts-expect-error A variable middle can be empty.
+  void batch.columns.value.length;
+}
+// Inline spreads must use the same overload as a stored readonly tuple.
+for await (const batch of streamParquetBatches(bytes, {
+  columns: [...tail, 'id'], batchRows: 10,
+})) {
+  const size: number = batch.columns.id.length;
+  // @ts-expect-error The list preceding id can be empty.
+  void batch.columns.value.length;
+  // @ts-expect-error The selected keys are limited to id, label and value.
+  void batch.columns.other;
+}
+const [inline] = await readParquet(bytes, { columns: [...tail, 'id'] });
+const inlineKey: ParquetRow<'id'> = inline;
+// @ts-expect-error The stored projection excludes this name.
+void inline.other;
+for await (const row of streamParquet(bytes, { columns: [...tail, 'id'] })) {
+  const known: ParquetRow<'id'> = row;
+  // @ts-expect-error The row stream also keeps the literal selection.
+  void row.other;
+}
+`);
   run([
     join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmit',
     '--module', 'nodenext', '--target', 'es2024', 'smoke.mts',

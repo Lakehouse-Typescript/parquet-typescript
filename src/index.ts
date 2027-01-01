@@ -17,16 +17,13 @@ import {
   emptySchema, prepareProjection, readSchema, writeSchema,
 } from './public-schema.js';
 import type {
-  ParquetColumn, ParquetColumnBatch, ParquetSchema,
+  ParquetColumn, ParquetColumnBatch, ParquetRow, ParquetSchema, ParquetVector,
 } from './schema-types.js';
 import type { FileMetaData, SchemaTree } from './parquet/types.js';
 import type { RangeFile } from './io/range-file.js';
-import type {
-  ParquetReadAheadLimitOptions,
-  ParquetReadLimitOptions,
-  RangeReadLimitOptions,
+import {
+  copyReadLimits, readLimit, type ParquetReadLimits,
 } from './io/read-limits.js';
-import { readLimit } from './io/read-limits.js';
 import { parquetEncodingPrefix } from './metadata/column-properties.js';
 import { hasBounds } from './metrics/bounds-values.js';
 import { copyWriteRow } from './write/copy-row.js';
@@ -35,16 +32,31 @@ export type {
   ParquetColumn,
   ParquetColumnBatch,
   ParquetField,
+  ParquetRow,
   ParquetSchema,
   ParquetType,
+  ParquetVector,
 } from './schema-types.js';
 export type { ParquetFilter } from './filter-types.js';
+export type {
+  FileMetaData as ParquetFileMetadata,
+  RowGroup as ParquetRowGroup,
+  SchemaElement as ParquetSchemaElement,
+  SchemaTree as ParquetSchemaTree,
+} from './parquet/types.js';
+export type {
+  ParquetReadAheadLimitOptions,
+  ParquetReadLimitOptions,
+  ParquetReadLimits,
+  RangeReadLimitOptions,
+} from './io/read-limits.js';
 export type { RangeFile } from './io/range-file.js';
 export { ParquetError, IcebergError, getIcebergErrorCode } from './errors.js';
 export type { IcebergErrorCode as ParquetErrorCode } from './errors.js';
 
-export type ParquetReadLimits = ParquetReadLimitOptions &
-  ParquetReadAheadLimitOptions & RangeReadLimitOptions;
+export {
+  ParquetReadLimitError, isParquetReadLimitError, validateParquetReadLimits,
+} from './io/read-limits.js';
 
 export interface ParquetReadOptions {
   /** Strings select names. Paths select struct fields through any lists. */
@@ -105,7 +117,8 @@ function readOptions(
       );
     }
   }
-  const { limit, signal, readLimits, rowGroupConcurrency } = options;
+  const { limit, signal, rowGroupConcurrency } = options;
+  const readLimits = copyReadLimits(options.readLimits);
   if (options.exactRanges !== undefined &&
     typeof options.exactRanges !== 'boolean') {
     throw new IcebergError(
@@ -218,8 +231,9 @@ async function readFileMetadata(
   options: ParquetMetadataOptions,
   footerWindow?: number,
 ): Promise<FileMetaData> {
-  const { signal, readLimits } = options;
+  const { signal } = options;
   signal?.throwIfAborted();
+  const readLimits = copyReadLimits(options.readLimits);
   const { readParquetFooter } = await import('./parquet/read/footer.js');
   const { bufferRangeFile, withRangeReadSignal } =
     await import('./io/file-io.js');
@@ -274,10 +288,51 @@ export async function readParquetMetadata(
   };
 }
 
+// A nested path contributes its top-level field to each output row.
+type RootName<C extends ParquetColumn> = C extends string ? C : C[0];
+// A union in one slot selects a single root at runtime.
+// A string or template index signature also accepts an empty object.
+type FixedName<Name extends string, All extends string = Name> =
+  Name extends unknown
+    ? [All] extends [Name]
+      ? Record<never, never> extends Record<Name, unknown> ? never : Name
+      : never
+    : never;
+// Tuple keys cover the fixed prefix. Peel off fixed names after a spread.
+type FixedSuffix<C extends readonly ParquetColumn[]> =
+  number extends C['length']
+    ? C extends readonly [
+      ...infer Rest extends ParquetColumn[], infer Last extends ParquetColumn,
+    ] ? FixedName<RootName<Last>> | FixedSuffix<Rest> : never
+    : never;
+type FixedNames<C extends readonly ParquetColumn[]> = {
+  [I in keyof C]: I extends `${number}` ? FixedName<RootName<C[I]>> : never
+}[number] | FixedSuffix<C>;
+
+// Distribute over conditional column lists before extracting their keys.
+type Projected<C extends readonly ParquetColumn[], Value> =
+  C extends unknown
+    ? Partial<Record<RootName<C[number]>, Value>> &
+      Record<FixedNames<C>, Value>
+    : never;
+
+type ProjectedBatch<C extends readonly ParquetColumn[]> =
+  Omit<ParquetColumnBatch, 'columns'> & {
+    readonly columns: Readonly<Projected<C, ParquetVector>>;
+  };
+
+export function readParquet<const C extends readonly ParquetColumn[]>(
+  input: ParquetInput,
+  options: Omit<ParquetReadOptions, 'columns'> & { columns: C },
+): Promise<Projected<C, unknown>[]>;
+export function readParquet(
+  input: ParquetInput,
+  options?: ParquetReadOptions,
+): Promise<ParquetRow[]>;
 export function readParquet(
   input: ParquetInput,
   options: ParquetReadOptions = {},
-): Promise<Record<string, unknown>[]> {
+): Promise<ParquetRow[]> {
   return decodeParquetFileRows(
     asRangeFile(input),
     emptySchema,
@@ -285,10 +340,18 @@ export function readParquet(
   );
 }
 
+export function streamParquet<const C extends readonly ParquetColumn[]>(
+  file: ParquetInput,
+  options: Omit<ParquetReadOptions, 'columns'> & { columns: C },
+): AsyncIterable<Projected<C, unknown>>;
+export function streamParquet(
+  file: ParquetInput,
+  options?: ParquetReadOptions,
+): AsyncIterable<ParquetRow>;
 export function streamParquet(
   file: ParquetInput,
   options: ParquetReadOptions = {},
-): AsyncIterable<Record<string, unknown>> {
+): AsyncIterable<ParquetRow> {
   return decodeParquetFile(
     asRangeFile(file), emptySchema, readOptions(options).settings,
   );
@@ -300,6 +363,14 @@ export interface ParquetBatchReadOptions extends ParquetReadOptions {
 }
 
 /** Read independent column vectors in file order. */
+export function streamParquetBatches<const C extends readonly ParquetColumn[]>(
+  file: ParquetInput,
+  options: Omit<ParquetBatchReadOptions, 'columns'> & { columns: C },
+): AsyncGenerator<ProjectedBatch<C>, void, unknown>;
+export function streamParquetBatches(
+  file: ParquetInput,
+  options?: ParquetBatchReadOptions,
+): AsyncGenerator<ParquetColumnBatch, void, unknown>;
 export function streamParquetBatches(
   file: ParquetInput,
   options: ParquetBatchReadOptions = {},
