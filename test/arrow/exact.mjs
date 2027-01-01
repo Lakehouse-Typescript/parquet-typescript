@@ -93,11 +93,14 @@ test('int32, int64 and fixed-width decimals keep signed extremes with empty and 
     [18, 'INT64'],
     [19, 'FIXED_LEN_BYTE_ARRAY'],
     [38, 'FIXED_LEN_BYTE_ARRAY'],
+    [39, 'FIXED_LEN_BYTE_ARRAY'],
+    [76, 'FIXED_LEN_BYTE_ARRAY'],
   ]) {
     const max = 10n ** BigInt(precision) - 1n;
+    const width = precision > 38 ? 256 : 128;
     const fields = [
-      field('whole', decimal(precision, 0), false),
-      field('fraction', decimal(precision, precision), false),
+      field('whole', decimal(precision, 0, width), false),
+      field('fraction', decimal(precision, precision, width), false),
     ];
     const values = [0n, -max, max, 1n, -1n, max].map((n) => ({
       whole: n,
@@ -138,16 +141,14 @@ test('local timestamps remain local, UTC instants remain UTC and all-null groups
   assert.deepEqual(geometryRows(result), rows);
 });
 
-test('unsupported Arrow scales, precisions and named zones are caught before writing', () => {
+test('unsupported Arrow decimal scales and precisions are caught before writing', () => {
   for (const type of [
     decimal(9, -1),
     decimal(9, 10),
-    decimal(39, 0, 256),
-    timestamp('us', 'Europe/Berlin'),
-    timestamp('s'),
+    decimal(76, -1, 256),
   ]) {
     const table = geometryTable([], { fields: [field('value', type)] });
-    assert.throws(() => toGeoParquet(table), /precision|timestamps/);
+    assert.throws(() => toGeoParquet(table), /precision/);
   }
 });
 
@@ -175,7 +176,7 @@ function fixture(attr, value) {
   });
   const field = footer.field_2[1];
   if (attr.converted_type) {
-    field.field_6 = attr.converted_type === 'TIMESTAMP_MICROS' ? 10 : 5;
+    field.field_6 = { TIMESTAMP_MILLIS: 9, TIMESTAMP_MICROS: 10, DECIMAL: 5 }[attr.converted_type];
   }
   if (attr.scale !== undefined) {
     field.field_7 = attr.scale;
@@ -192,7 +193,7 @@ function fixture(attr, value) {
     field.field_10 = {
       field_8: {
         field_1: logical.isAdjustedToUTC,
-        field_2: { field_2: {} },
+        field_2: logical.unit === 'MILLIS' ? { field_1: {} } : { field_2: {} },
       },
     };
   }
@@ -263,5 +264,42 @@ test('incompatible decimal physical and logical metadata fails before row decodi
       fromGeoParquet(fixture(attribute, 1n)),
       /DECIMAL|decimal/,
     );
+  }
+});
+
+test('second and millisecond attributes convert exactly and preserve instants', async () => {
+  const fields = [
+    field('instant', timestamp('ms', 'Europe/Berlin')),
+    field('wall', timestamp('s')),
+  ];
+  const rows = [
+    { instant: -1234n, wall: 2n, geometry: point },
+    { instant: null, wall: null, geometry: null },
+  ];
+  const source = geometryTable(rows, { fields });
+  const result = await fromGeoParquet(toGeoParquet(source));
+  assert.deepEqual(result.schema.fields.slice(0, 2), [
+    field('instant', timestamp('us', 'UTC')),
+    field('wall', timestamp('us')),
+  ]);
+  assert.deepEqual(geometryRows(result), [
+    { instant: -1234000n, wall: 2000000n, geometry: point },
+    rows[1],
+  ]);
+  assert.deepEqual(geometryRows(source), rows);
+  for (const wall of [1n << 62n, -(1n << 62n)]) {
+    const table = geometryTable([{ instant: null, wall, geometry: point }], { fields });
+    assert.throws(() => toGeoParquet(table), /Timestamp overflow in wall/);
+  }
+});
+
+test('legacy and logical millisecond annotations match the core microsecond reader', async () => {
+  for (const [annotation, zone] of [
+    [{ converted_type: 'TIMESTAMP_MILLIS' }, 'UTC'],
+    [{ logical_type: { type: 'TIMESTAMP', unit: 'MILLIS', isAdjustedToUTC: false } }, undefined],
+  ]) {
+    const table = await fromGeoParquet(fixture({ type: 'INT64', ...annotation }, -3n));
+    assert.deepEqual(table.schema.fields[0], field('value', timestamp('us', zone)));
+    assert.equal(geometryRows(table)[0].value, -3000n);
   }
 });

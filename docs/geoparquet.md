@@ -1,5 +1,9 @@
 # GeoParquet
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md)
+
+[Start with GeoJSON](#start-with-geojson) · [Choose a format](#choose-a-format) · [Work with rows and multiple geometry columns](#work-with-rows-and-multiple-geometry-columns) · [Exchange GeoArrow tables](#exchange-geoarrow-tables) · [Write a stream](#write-a-stream) · [Coordinate systems and filtering](#coordinate-systems-and-filtering) · [Inspect and validate](#inspect-and-validate) · [Command line](#command-line) · [Independent interoperability check](#independent-interoperability-check)
+
 Use the same TypeScript package for Parquet and GeoParquet. The library
 works in Node.js, browsers and Workers. The command line runs in Node.js.
 
@@ -141,9 +145,13 @@ different Arrow representation. Standard read options include `filter`,
 `limit`, `readLimits` and `signal`.
 
 Both directions preserve booleans, signed 32-bit and 64-bit integers, floats,
-UTF-8, binary, decimals up to 38 digits, and local or UTC timestamps with
-microsecond or nanosecond precision. Arrow decimals use unscaled bigint
-coefficients, so a coefficient of `1234n` at scale 2 means `12.34`.
+UTF-8, binary, decimals up to 76 digits, and local or UTC timestamps with
+microsecond or nanosecond precision. The adapter converts Arrow seconds and
+milliseconds and Parquet milliseconds to exact microseconds. A named Arrow
+timezone becomes UTC, preserving the instant. Local times stay timezone-free.
+
+Arrow uses Decimal128 through 38 digits and Decimal256 for 39 to 76 digits.
+Both use unscaled bigint coefficients, so a coefficient of `1234n` at scale 2 means `12.34`.
 
 ## Write a stream
 

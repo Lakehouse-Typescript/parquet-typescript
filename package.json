@@ -71,6 +71,8 @@
     "FEATURES.md"
   ],
   "scripts": {
+    "demo": "npm run build && node examples/quickstart.mjs",
+    "cli": "node dist/geo/cli.js",
     "prelint": "npm run lint:lines",
     "lint": "node scripts/lint.mjs && npm run lint:checks",
     "lint:folders": "node scripts/lint.mjs --folders",

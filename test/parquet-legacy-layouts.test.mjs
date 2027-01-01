@@ -131,3 +131,19 @@ for (const split of ['signed', 'normalized']) {
     });
   });
 }
+
+for (const split of ['signed', 'normalized']) {
+  test('INT96 preserves ' + split + ' nanoseconds across all readers', async () => {
+    const bytes = await fixture('pyarrow-int96-' + split);
+    const options = { columns: ['event'], int96Unit: 'ns' };
+    const ticks = [
+      -1000n, -1n, -1001n, -86400000000000n, -86400000000001n, null, 0n, 123456789n,
+    ];
+    await checkReaders(bytes, ticks.map(event => ({ event })), options);
+    await checkReaders(bytes, [{ event: -1n }], {
+      ...options, filter: { column: 'event', op: 'eq', value: -1n },
+    });
+    await assert.rejects(readParquet(bytes, { int96Unit: 'ns', columns: ['recorded'] }), /64-bit/);
+    assert.throws(() => readParquet(bytes, { int96Unit: 'ms' }), /int96Unit/);
+  });
+}

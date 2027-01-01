@@ -31,11 +31,13 @@ https://github.com/Lakehouse-Typescript/parquet-typescript/blob/main/FEATURES.md
 
 ## Quick start
 
+Write two rows to an in-memory Parquet file, then read just the `message` column.
+
 ```sh
 npm install parquet-typescript
 ```
 
-Save this as `example.mjs`. It writes two rows to memory, then reads only the
+Save this as `example.mjs`.
 `message` column. Both `id` values stay in the file.
 
 ```js
@@ -90,9 +92,24 @@ header, trailer and footer.
 [Stream a preview and set a footer budget](docs/range-reads.md) to control
 how much data the reader fetches.
 
+## Run the example locally
+
+From the repository root, run `npm run demo` after installing dependencies to try the [local example](examples/quickstart.mjs). The selected column contains `started` and `finished`.
+
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `geoparquet` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `geoparquet`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `geoparquet` from that project.
 
 ```sh
 npm install

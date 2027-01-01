@@ -1,5 +1,7 @@
 # Parquet range reads and file inspection
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md)
+
 [Quick start](../README.md) · [Stream a preview](#stream-a-preview) ·
 [Inspect a file before reading rows](#inspect-a-file-before-reading-rows)
 

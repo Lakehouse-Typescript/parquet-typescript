@@ -34,12 +34,12 @@ function decimalType(precision?: number, scale?: number) {
     precision !== undefined &&
       scale !== undefined &&
       precision >= 1 &&
-      precision <= 38 &&
+      precision <= 76 &&
       scale >= 0 &&
       scale <= precision,
-    'GeoParquet decimals require precision 1 to 38 and scale 0 to precision',
+    'GeoParquet decimals require precision 1 to 76 and scale 0 to precision',
   );
-  return decimal(precision, scale);
+  return decimal(precision, scale, precision > 38 ? 256 : 128);
 }
 
 export function writeAttribute(
@@ -68,16 +68,20 @@ export function writeAttribute(
     return { name, required, type: `decimal(${precision},${scale})` };
   }
   if (typeof type === 'object' && type.kind === 'timestamp') {
-    expect(
-      type.unit === 'us' || type.unit === 'ns',
-      'Use microsecond or nanosecond timestamps',
-    );
-    expect(
-      type.timezone === undefined || type.timezone === 'UTC',
-      'Use local or UTC timestamps',
-    );
-    const utc = type.timezone === 'UTC';
-    if (type.unit === 'us') {
+    // Arrow stores zoned timestamps as UTC instants regardless of the display zone.
+    const utc = Boolean(type.timezone);
+    if (type.unit === 's' || type.unit === 'ms') {
+      const factor = type.unit === 's' ? 1_000_000n : 1_000n;
+      for (const row of rows) {
+        const value = row[name];
+        if (value === null) continue;
+        expect(typeof value === 'bigint', 'Invalid timestamp in ' + name);
+        const micros = value * factor;
+        expect(BigInt.asIntN(64, micros) === micros, 'Timestamp overflow in ' + name);
+        row[name] = micros;
+      }
+    }
+    if (type.unit !== 'ns') {
       return { name, required, type: utc ? 'timestamptz' : 'timestamp' };
     }
     return { name, required, type: utc ? 'timestamptz_ns' : 'timestamp_ns' };
@@ -104,17 +108,18 @@ function readDecimal(e: Element) {
 function readTimestamp(e: Element) {
   const { logical_type: logical, converted_type: converted } = e;
   const annotation = logical?.type === 'TIMESTAMP' ? logical : undefined;
-  const unit = annotation?.unit ?? 'MICROS';
+  const unit = annotation?.unit ?? (converted === 'TIMESTAMP_MILLIS' ? 'MILLIS' : 'MICROS');
   expect(
     e.type === 'INT64' &&
       (!logical || annotation) &&
-      (unit === 'MICROS' || unit === 'NANOS') &&
+      (unit === 'MILLIS' || unit === 'MICROS' || unit === 'NANOS') &&
       (!converted ||
+        (converted === 'TIMESTAMP_MILLIS' && unit === 'MILLIS') ||
         (converted === 'TIMESTAMP_MICROS' && unit === 'MICROS')),
     'Unsupported TIMESTAMP attribute ' + e.name,
   );
   return timestamp(
-    unit === 'MICROS' ? 'us' : 'ns',
+    unit === 'NANOS' ? 'ns' : 'us',
     annotation?.isAdjustedToUTC === false ? undefined : 'UTC',
   );
 }
@@ -124,7 +129,7 @@ function readType(e: Element): DataType {
   if (logical?.type === 'DECIMAL' || converted === 'DECIMAL') {
     return readDecimal(e);
   }
-  if (logical?.type === 'TIMESTAMP' || converted === 'TIMESTAMP_MICROS') {
+  if (logical?.type === 'TIMESTAMP' || converted === 'TIMESTAMP_MICROS' || converted === 'TIMESTAMP_MILLIS') {
     return readTimestamp(e);
   }
   if (

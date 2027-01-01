@@ -58,7 +58,12 @@ export {
   ParquetReadLimitError, isParquetReadLimitError, validateParquetReadLimits,
 } from './io/read-limits.js';
 
+/** Supported output units for legacy INT96 timestamps, default first. */
+export const int96Units = Object.freeze(['us', 'ns'] as const);
+
 export interface ParquetReadOptions {
+  /** Legacy INT96 timestamps default to microseconds. Use ns for exact nanosecond ticks. */
+  int96Unit?: typeof int96Units[number];
   /** Strings select names. Paths select struct fields through any lists. */
   columns?: readonly ParquetColumn[];
   /** Merge adjacent reads while keeping gaps between selected chunks out. */
@@ -108,7 +113,7 @@ function readOptions(
 ) {
   const supported = new Set([
     'columns', 'filter', 'limit', 'signal', 'readLimits', 'rowGroupConcurrency',
-    'exactRanges',
+    'exactRanges', 'int96Unit',
   ]);
   for (const key of Object.keys(options)) {
     if (!supported.has(key)) {
@@ -117,7 +122,10 @@ function readOptions(
       );
     }
   }
-  const { limit, signal, rowGroupConcurrency } = options;
+  const { limit, signal, rowGroupConcurrency, int96Unit = 'us' } = options;
+  if (!int96Units.includes(int96Unit)) {
+    throw new IcebergError('INVALID_ARGUMENT', 'int96Unit must be us or ns');
+  }
   const readLimits = copyReadLimits(options.readLimits);
   if (options.exactRanges !== undefined &&
     typeof options.exactRanges !== 'boolean') {
@@ -155,7 +163,7 @@ function readOptions(
         );
       }
       const schema = readSchema(
-        tree, filter?.columns ?? columns, projection?.nested,
+        tree, filter?.columns ?? columns, projection?.nested, int96Unit,
       );
       filter?.bind(schema);
       binary.bind(schema.fields, columns?.length);

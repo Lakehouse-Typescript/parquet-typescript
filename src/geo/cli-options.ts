@@ -96,7 +96,7 @@ export function help(command?: Command) {
       show('json') && '  --json                  Print machine-readable JSON',
       show('pretty') && '  --pretty                Indent JSON output',
       '  -h, --help              Show help for the command',
-      '  -V, --version           Print the package version',
+      '  -V, --version           Print the installed version',
     ]
       .filter(Boolean)
       .join('\n'),

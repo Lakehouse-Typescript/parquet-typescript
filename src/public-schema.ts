@@ -95,7 +95,7 @@ export function writeSchema(fields: ParquetSchema): Schema {
   return schema;
 }
 
-function inferPrimitive(node: SchemaTree): Primitive {
+function inferPrimitive(node: SchemaTree, int96Unit: 'us' | 'ns'): Primitive {
   const {
     type,
     logical_type: logicalType,
@@ -113,7 +113,8 @@ function inferPrimitive(node: SchemaTree): Primitive {
     }
     case 'VARIANT': return 'variant';
   }
-  return type === 'INT96' ? 'timestamp' : storedParquetPrimitive(node);
+  if (type === 'INT96') {return int96Unit === 'ns' ? 'timestamp_ns' : 'timestamp';}
+  return storedParquetPrimitive(node);
 }
 
 // A null entry requests the whole subtree. Maps preserve caller order.
@@ -160,7 +161,7 @@ export function prepareProjection(
 
 export function readSchema(
   tree: SchemaTree, columns: readonly string[] | undefined,
-  nested?: Selection,
+  nested?: Selection, int96Unit: 'us' | 'ns' = 'us',
 ): Schema {
   const ids = new Set<number>();
   function collectIds(node: SchemaTree) {
@@ -226,7 +227,7 @@ export function readSchema(
         'value-required': value?.element.repetition_type === 'REQUIRED',
       };
     }
-    return inferPrimitive(node);
+    return inferPrimitive(node, int96Unit);
   }
   function field(node: SchemaTree, selection?: Selection): Field {
     if (node.element.repetition_type === 'REPEATED') {

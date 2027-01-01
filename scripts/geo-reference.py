@@ -44,7 +44,9 @@ def check_file(path, frame, version, encoding):
     assert geo["version"] == version, path
     assert geo["columns"]["geometry"]["encoding"] == encoding, path
     if version == "2.0.0":
-        assert file.schema.column(1).logical_type.type == "GEOMETRY", path
+        # PyArrow 25 reports UNKNOWN via .type but exposes Geometry in the annotation.
+        logical = file.schema.column(1).logical_type
+        assert json.loads(logical.to_json())["Type"] == "Geometry", path
     actual = gpd.read_parquet(path)
     assert actual.crs == frame.crs, path
     assert list(actual.label) == list(frame.label), path

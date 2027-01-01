@@ -1,5 +1,9 @@
 # Parquet API
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md)
+
+[Read and write a local file](#read-and-write-a-local-file) · [Keep an all-null column](#keep-an-all-null-column) · [Write a file in batches](#write-a-file-in-batches) · [Read rows one at a time](#read-rows-one-at-a-time) · [Select fields inside a struct](#select-fields-inside-a-struct) · [Read column batches](#read-column-batches) · [Filter rows before reading the result](#filter-rows-before-reading-the-result) · [Read options](#read-options) · [Values returned by the reader](#values-returned-by-the-reader) · [Write options](#write-options)
+
 Import the reader and writer from `parquet-typescript`. This guide shows how
 to read and write local files and how to read browser files. The examples use
 unencrypted files. Use Node.js 22.15 or later for the local file example.
@@ -322,10 +326,12 @@ the file that describes its columns and row groups.
 | Map | `Map` |
 | Date | Number of days since 1970-01-01 |
 | Timestamp | `bigint` in microseconds or nanoseconds, based on precision |
-| Legacy INT96 timestamp | `bigint` in microseconds |
+| Legacy INT96 timestamp | `bigint` in microseconds by default, nanoseconds with `int96Unit: 'ns'` |
 
 The reader handles INT96 timestamps before 1970 from both older and newer
-Arrow writers. It rounds down to whole microseconds. For example, one
+Arrow writers. Set `int96Unit: 'ns'` to retain each nanosecond for exact joins
+and filters within the signed 64-bit nanosecond range. The default rounds
+down to whole microseconds. For example, one
 nanosecond before 1970-01-01T00:00:00 reads as `-1n`.
 
 ### Keep decimal values exact

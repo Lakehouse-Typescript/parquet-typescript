@@ -1,5 +1,7 @@
 # Development
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md)
+
 Use Node.js 22.15 or later. Open a terminal in the repository directory and
 run these commands in order.
 
