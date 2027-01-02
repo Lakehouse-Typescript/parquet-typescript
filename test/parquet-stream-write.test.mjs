@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   IcebergError, ParquetError, readParquet, writeParquet, writeParquetStream,
 } from "../dist/index.js";
-import { parquetFooter } from "../dist/internal.js";
+import { parseParquetFooter } from "parquet-typescript/read";
 
 const schema = [
   { name: "id", type: "long", required: true },
@@ -25,7 +25,7 @@ function footer(bytes) {
   const metadataBytes = buffer.subarray(
     buffer.length - 8 - size, buffer.length - 8,
   );
-  return parquetFooter.parseParquetFooter(metadataBytes).metadata;
+  return parseParquetFooter(metadataBytes).metadata;
 }
 
 test("streams multiple batches into one readable file with accurate offsets", async () => {

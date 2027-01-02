@@ -1,14 +1,14 @@
 import { captureReadLimits } from '../io/read-limits.js';
 import { ParquetError } from '../errors.js';
-import { readParquetLayout, streamParquet } from '../index.js';
+import type { ParquetFilter } from '../filter-types.js';
+import type { RangeFile } from '../io/range-file.js';
+import { readParquetLayout, streamParquet } from '../public-read.js';
 import type {
   ParquetInput,
   ParquetFileLayout,
   ParquetReadOptions,
   ParquetMetadataOptions,
-  ParquetFilter,
-  RangeFile,
-} from '../index.js';
+} from '../public-read.js';
 import { metadataFromLayout, nativeDimensions } from './metadata.js';
 import type { GeoMetadata } from './metadata.js';
 import { decodeWKB, decodeNative } from './geometry.js';

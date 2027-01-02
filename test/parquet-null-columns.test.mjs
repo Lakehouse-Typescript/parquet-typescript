@@ -4,7 +4,8 @@ import {
   readParquet, readParquetLayout, streamParquet, streamParquetBatches,
   writeParquet, writeParquetStream,
 } from 'parquet-typescript';
-import { parquetFooter, parquetWrite } from 'parquet-typescript/internal';
+import { parseParquetFooter } from 'parquet-typescript/read';
+import { encodeParquet, ParquetBatchEncoder } from 'parquet-typescript/write';
 
 const marker = { name: 'marker', type: 'unknown' };
 const record = { type: 'struct', fields: [marker] };
@@ -34,7 +35,7 @@ test('all-null files preserve their schema, including empty files', async () => 
       assert.deepEqual(leaf.logical_type, { type: 'NULL' });
       assert.equal(metadata.num_rows, BigInt(rows.length));
       const footer = bytes.subarray(-metadata.metadata_length - 8, -8);
-      const parsed = parquetFooter.parseParquetFooter(footer);
+      const parsed = parseParquetFooter(footer);
       for (const group of parsed.metadata.row_groups) {
         const column = group.columns[0].meta_data;
         assert.equal(column.statistics.null_count, group.num_rows);
@@ -128,9 +129,9 @@ test('internal Iceberg writers still omit unknown columns', async () => {
     ],
   };
   const rows = [{ marker: null, id: 7 }];
-  const encoder = new parquetWrite.ParquetBatchEncoder(schema, {});
+  const encoder = new ParquetBatchEncoder(schema, {});
   for (const bytes of [
-    parquetWrite.encodeParquet(schema, rows),
+    encodeParquet(schema, rows),
     Buffer.concat([encoder.append(rows).bytes, encoder.finish().bytes]),
   ]) {
     const { tree } = await readParquetLayout(bytes);

@@ -1,4 +1,4 @@
-# Parquet TypeScript
+# Parquet TypeScript - Read and write Apache Parquet and GeoParquet files
 
 Write Apache Parquet files and read back just the columns or nested fields you
 need. Inspect row groups before a scan or stream rows one at a time. The

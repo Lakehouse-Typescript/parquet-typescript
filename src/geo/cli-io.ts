@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import { ParquetError } from '../errors.js';
-import type { ParquetInput } from '../index.js';
+import type { ParquetInput } from '../public-read.js';
 import { checkCrs } from './metadata-crs.js';
 
 export async function withParquetInput<T>(

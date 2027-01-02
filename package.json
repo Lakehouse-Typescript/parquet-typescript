@@ -1,6 +1,6 @@
 {
   "name": "parquet-typescript",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Read, write and stream Parquet and GeoParquet in TypeScript.",
   "repository": {
     "type": "git",
@@ -54,8 +54,38 @@
       "browser": "./dist/browser.js",
       "default": "./dist/index.js"
     },
+    "./format": {
+      "types": "./dist/api/format.d.ts",
+      "workerd": "./dist/format.browser.js",
+      "worker": "./dist/format.browser.js",
+      "browser": "./dist/format.browser.js",
+      "default": "./dist/api/format.js"
+    },
+    "./read": {
+      "types": "./dist/api/read.d.ts",
+      "workerd": "./dist/read.browser.js",
+      "worker": "./dist/read.browser.js",
+      "browser": "./dist/read.browser.js",
+      "default": "./dist/api/read.js"
+    },
+    "./write": {
+      "types": "./dist/api/write.d.ts",
+      "workerd": "./dist/write.browser.js",
+      "worker": "./dist/write.browser.js",
+      "browser": "./dist/write.browser.js",
+      "default": "./dist/api/write.js"
+    },
+    "./variant": {
+      "types": "./dist/api/variant.d.ts",
+      "workerd": "./dist/variant.browser.js",
+      "worker": "./dist/variant.browser.js",
+      "browser": "./dist/variant.browser.js",
+      "default": "./dist/api/variant.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
+      "workerd": "./dist/internal.browser.js",
+      "worker": "./dist/internal.browser.js",
       "browser": "./dist/internal.browser.js",
       "default": "./dist/internal.js"
     },

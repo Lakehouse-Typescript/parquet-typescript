@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import {
   readParquet, readParquetLayout, streamParquet, streamParquetBatches,
 } from 'parquet-typescript';
-import { parquetThrift, parquetWrite } from 'parquet-typescript/internal';
+import { compactStruct, readCompactStruct } from 'parquet-typescript/format';
+import { encodeParquet } from 'parquet-typescript/write';
 
 // Apache Parquet Java 1.17.1 wrote both a legacy entries.label key and
 // a nested key_value.key. The final row repeats a key.
@@ -52,7 +53,7 @@ test('reads key-only files produced by the table writer', async () => {
   const rows = [
     { tags: null }, { tags: new Map() }, { tags: new Map([['a', null]]) },
   ];
-  const bytes = parquetWrite.encodeParquet(schema, rows);
+  const bytes = encodeParquet(schema, rows);
   const { metadata } = await readParquetLayout(bytes);
   assert.equal(metadata.schema[2].num_children, 1);
   assert.deepEqual(await readParquet(bytes), rows);
@@ -62,11 +63,11 @@ test('a key-only map requires repeated entries with required keys', async () => 
   const bytes = await readFile(fixture);
   const offset = bytes.length - 8 - bytes.readUInt32LE(bytes.length - 8);
   for (const index of [2, 3]) {
-    const footer = parquetThrift.readCompactStruct({
+    const footer = readCompactStruct({
       view: new DataView(bytes.buffer, bytes.byteOffset, bytes.length), offset,
     });
     footer.field_2[index].field_3 = 1; // OPTIONAL
-    const encoded = parquetThrift.compactStruct(footer);
+    const encoded = compactStruct(footer);
     const trailer = Buffer.from(bytes.subarray(-8));
     trailer.writeUInt32LE(encoded.length);
     const bad = Buffer.concat([bytes.subarray(0, offset), encoded, trailer]);

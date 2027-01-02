@@ -1,4 +1,5 @@
-const scalarTag = Symbol('Variant scalar');
+// Browser entry points are bundled independently and exchange scalars.
+const scalarTag = Symbol.for('parquet-typescript.variant-scalar.v1');
 
 type VariantScalarFields =
   | { type: 'decimal'; unscaled: bigint; scale: number }

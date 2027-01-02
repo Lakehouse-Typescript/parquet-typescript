@@ -4,7 +4,7 @@ import {
   readParquet, readParquetLayout, streamParquet, streamParquetBatches,
   writeParquet, writeParquetStream,
 } from 'parquet-typescript';
-import { parquetThrift } from 'parquet-typescript/internal';
+import { compactStruct, readCompactStruct } from 'parquet-typescript/format';
 
 const schema = [
   { name: 'account', type: 'decimal(39,0)' },
@@ -97,11 +97,11 @@ test('both writers and filters enforce decimal precision and scale', async () =>
 function editField(input, edit) {
   const bytes = Buffer.from(input);
   const offset = bytes.length - 8 - bytes.readUInt32LE(bytes.length - 8);
-  const footer = parquetThrift.readCompactStruct({
+  const footer = readCompactStruct({
     view: new DataView(bytes.buffer, bytes.byteOffset, bytes.length), offset,
   });
   edit(footer.field_2[1]);
-  const encoded = parquetThrift.compactStruct(footer);
+  const encoded = compactStruct(footer);
   const trailer = Buffer.from(bytes.subarray(-8));
   trailer.writeUInt32LE(encoded.length);
   return Buffer.concat([bytes.subarray(0, offset), encoded, trailer]);

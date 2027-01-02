@@ -8,6 +8,22 @@ Import the reader and writer from `parquet-typescript`. This guide shows how
 to read and write local files and how to read browser files. The examples use
 unencrypted files. Use Node.js 22.15 or later for the local file example.
 
+## Integrate a storage engine
+
+The package provides four entry points for engines that manage Parquet
+columns, metadata, or Variant values directly.
+
+| Entry point | Use |
+| --- | --- |
+| `parquet-typescript/format` | Interpret format constants, schema elements, and Thrift fields. |
+| `parquet-typescript/read` | Parse footers and read column chunks from byte ranges. |
+| `parquet-typescript/write` | Encode columns and assemble fragments into a file. |
+| `parquet-typescript/variant` | Encode, decode, and plan Variant values, including typed scalars. |
+
+Use the same imports in Node.js, browsers, and workers. For TypeScript
+integrations, include `@types/node` for the low-level buffer types.
+For row and batch operations, import directly from `parquet-typescript`.
+
 ## Read and write a local file
 
 This example writes a file, then reads its first 100 rows. The library reads

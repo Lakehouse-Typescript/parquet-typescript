@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
-import type { inspectGeoParquet } from '../index.js';
+import type { inspectGeoParquet } from './index.js';
 import { loadCrs, loadGeoJSON, save, withParquetInput } from './cli-io.js';
 import {
   help,
@@ -104,7 +104,7 @@ function message(error: unknown): string {
 
 async function report(input: string, validate: boolean, values: Flags) {
   const { inspectGeoParquet, validateGeoParquet } =
-    await import('../index.js');
+    await import('./index.js');
   const asJson = values.json || values.pretty;
   let info: Info;
   try {
@@ -150,7 +150,7 @@ async function main(argv: string[]) {
     if (values.crs) {
       options.crs = await loadCrs(values.crs);
     }
-    const { writeGeoParquet } = await import('../index.js');
+    const { writeGeoParquet } = await import('./index.js');
     async function* encode() {
       yield writeGeoParquet(await loadGeoJSON(input), options);
     }
@@ -158,7 +158,7 @@ async function main(argv: string[]) {
   }
   const preview = command === 'preview';
   const options = selection(values, preview);
-  const { streamGeoParquet } = await import('../index.js');
+  const { streamGeoParquet } = await import('./index.js');
   return withParquetInput(input, async (source) => {
     const rows = streamGeoParquet(source, options);
     return save(

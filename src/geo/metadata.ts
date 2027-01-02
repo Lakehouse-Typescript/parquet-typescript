@@ -1,5 +1,5 @@
 import { invalidMetadata, ParquetError } from '../errors.js';
-import type { ParquetFileLayout } from '../index.js';
+import type { ParquetFileLayout } from '../public-read.js';
 import type { KeyValue, SchemaTree } from '../parquet/types.js';
 import { geographyAlgorithms } from '../geospatial/index.js';
 import { layouts } from './native.js';

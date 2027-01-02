@@ -31,7 +31,7 @@ export const enum BoundingBoxField {
   mmax = 'field_8',
 }
 
-export const enum ColumnChunkField {
+export enum ColumnChunkField {
   filePath = 'field_1',
   fileOffset = 'field_2',
   metaData = 'field_3',
@@ -59,7 +59,7 @@ export const enum ColumnIndexField {
   nanCounts = 'field_8',
 }
 
-export const enum ColumnMetaDataField {
+export enum ColumnMetaDataField {
   type = 'field_1',
   encodings = 'field_2',
   pathInSchema = 'field_3',
@@ -85,7 +85,7 @@ export const enum ColumnOrderField {
   int96TimestampOrder = 'field_3',
 }
 
-export const enum DataPageHeaderField {
+export enum DataPageHeaderField {
   numValues = 'field_1',
   encoding = 'field_2',
   definitionLevelEncoding = 'field_3',
@@ -131,7 +131,7 @@ export const enum FileCryptoMetaDataField {
   keyMetadata = 'field_2',
 }
 
-export const enum FileMetaDataField {
+export enum FileMetaDataField {
   version = 'field_1',
   schema = 'field_2',
   numRows = 'field_3',
@@ -162,7 +162,7 @@ export const enum IntTypeField {
   isSigned = 'field_2',
 }
 
-export const enum KeyValueField {
+export enum KeyValueField {
   key = 'field_1',
   value = 'field_2',
 }
@@ -200,7 +200,7 @@ export const enum PageEncodingStatsField {
   count = 'field_3',
 }
 
-export const enum PageHeaderField {
+export enum PageHeaderField {
   type = 'field_1',
   uncompressedPageSize = 'field_2',
   compressedPageSize = 'field_3',
@@ -217,7 +217,7 @@ export const enum PageLocationField {
   firstRowIndex = 'field_3',
 }
 
-export const enum RowGroupField {
+export enum RowGroupField {
   columns = 'field_1',
   totalByteSize = 'field_2',
   numRows = 'field_3',

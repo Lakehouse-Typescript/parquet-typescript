@@ -14,4 +14,9 @@ await Promise.all([
     entryPoint: 'src/internal.ts',
     outfile: join(root, 'dist/internal.browser.js'),
   }),
+  ...['format', 'read', 'write', 'variant'].map(name => buildWeb({
+    root,
+    entryPoint: 'src/api/' + name + '.ts',
+    outfile: join(root, 'dist/' + name + '.browser.js'),
+  })),
 ]);

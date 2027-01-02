@@ -7,7 +7,7 @@ import {
   tableFromIPC,
   tableToIPC,
 } from 'arrow-typescript';
-import { parquetThrift } from 'parquet-typescript/internal';
+import { compactStruct, readCompactStruct } from 'parquet-typescript/format';
 import {
   writeGeoParquetRows,
   readParquetLayout,
@@ -170,7 +170,7 @@ function fixture(attr, value) {
     }),
   );
   const offset = bytes.length - 8 - bytes.readUInt32LE(bytes.length - 8);
-  const footer = parquetThrift.readCompactStruct({
+  const footer = readCompactStruct({
     view: new DataView(bytes.buffer, bytes.byteOffset, bytes.length),
     offset,
   });
@@ -197,7 +197,7 @@ function fixture(attr, value) {
       },
     };
   }
-  const encoded = parquetThrift.compactStruct(footer);
+  const encoded = compactStruct(footer);
   const trailer = Buffer.from(bytes.subarray(-8));
   trailer.writeUInt32LE(encoded.length);
   return Buffer.concat([bytes.subarray(0, offset), encoded, trailer]);

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readParquet } from '../dist/index.js';
 import {
-  parquetWrite, parquetWriteFragments,
-} from '../dist/internal.js';
+  encodeColumnFragment,
+  encodeParquetColumns,
+} from 'parquet-typescript/write';
 
 function encode(width, data, annotation, pageRows = 2, required = false) {
   const input = {
@@ -22,8 +23,8 @@ function encode(width, data, annotation, pageRows = 2, required = false) {
       'write.parquet.compression-codec': 'uncompressed',
     },
   };
-  const { bytes, metadata } = parquetWrite.encodeParquetColumns(input);
-  const fragment = parquetWriteFragments.encodeColumnFragment(input);
+  const { bytes, metadata } = encodeParquetColumns(input);
+  const fragment = encodeColumnFragment(input);
   const chunk = metadata.row_groups[0].columns[0].meta_data;
   const { statistics } = chunk;
   assert.deepEqual(fragment.group.columns[0].meta_data.statistics, statistics);

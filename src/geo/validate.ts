@@ -1,7 +1,7 @@
 import { captureReadLimits } from '../io/read-limits.js';
 import { ParquetError, invalidMetadata } from '../errors.js';
-import type { ParquetInput, ParquetReadOptions } from '../index.js';
-import { streamParquet } from '../index.js';
+import type { ParquetInput, ParquetReadOptions } from '../public-read.js';
+import { streamParquet } from '../public-read.js';
 import type { GeoColumn, GeoVersion } from './metadata.js';
 import { openGeo } from './read.js';
 import type { GeoParquetInfo } from './read.js';

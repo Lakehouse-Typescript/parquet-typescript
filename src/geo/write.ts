@@ -1,8 +1,8 @@
 import type {
   ParquetStreamWriteOptions,
   ParquetWriteOptions,
-} from '../index.js';
-import { writeParquet, writeParquetStream } from '../index.js';
+} from '../public-write.js';
+import { writeParquet, writeParquetStream } from '../public-write.js';
 import type {
   ParquetField,
   ParquetSchema,

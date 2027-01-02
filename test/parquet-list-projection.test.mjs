@@ -5,7 +5,7 @@ import {
   readParquet, readParquetLayout, streamParquet, streamParquetBatches,
   writeParquet,
 } from 'parquet-typescript';
-import { parquetThrift } from 'parquet-typescript/internal';
+import { compactStruct, readCompactStruct } from 'parquet-typescript/format';
 
 const fixture = new URL('./fixtures/pyarrow-list-records.parquet',
   import.meta.url);
@@ -114,7 +114,7 @@ test('a two-level list of records stays a list of records with just one leaf', a
   } }], [{ items: [{ element: 7, hidden: 'skip' }, { element: null }] },
     { items: [] }, { items: null }]));
   const offset = bytes.length - 8 - bytes.readUInt32LE(bytes.length - 8);
-  const footer = parquetThrift.readCompactStruct({
+  const footer = readCompactStruct({
     view: new DataView(bytes.buffer, bytes.byteOffset, bytes.length), offset,
   });
   const [element] = footer.field_2.splice(3, 1);
@@ -124,7 +124,7 @@ test('a two-level list of records stays a list of records with just one leaf', a
       chunk.field_3.field_3.splice(2, 1);
     }
   }
-  const encoded = parquetThrift.compactStruct(footer);
+  const encoded = compactStruct(footer);
   const trailer = Buffer.from(bytes.subarray(-8));
   trailer.writeUInt32LE(encoded.length);
   const legacy = Buffer.concat([bytes.subarray(0, offset), encoded, trailer]);
@@ -144,11 +144,11 @@ test('a null count matching neither levels nor element slots still fails', async
   const reader = {
     view: new DataView(bytes.buffer, bytes.byteOffset, bytes.length), offset,
   };
-  const header = parquetThrift.readCompactStruct(reader);
+  const header = readCompactStruct(reader);
   // Three levels, one slot, zero present. Both 3 and 1 are valid counts.
   assert.equal(header.field_8.field_2, 1);
   header.field_8.field_2 = 2;
-  const encoded = parquetThrift.compactStruct(header);
+  const encoded = compactStruct(header);
   assert.equal(encoded.length, reader.offset - offset);
   bytes.set(encoded, offset);
   await assert.rejects(readParquet(bytes), /Invalid Parquet page null count/);

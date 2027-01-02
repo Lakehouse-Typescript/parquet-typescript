@@ -2,15 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { writeParquet, writeParquetStream } from 'parquet-typescript';
 import {
-  parquetThrift, parquetWriteByte, parquetWriteFile,
-} from 'parquet-typescript/internal';
+  compactStruct, readCompactStruct, writeCompactStruct,
+} from 'parquet-typescript/format';
+import {
+  ByteWriter, ParquetWriter, writeOffsetIndex,
+} from 'parquet-typescript/write';
 
 import { columnMetadata }
   from '../dist/parquet/write/column-metadata.js';
-
-const { compactStruct, readCompactStruct } = parquetThrift;
-const { ByteWriter } = parquetWriteByte;
-const { ParquetWriter, writeOffsetIndex } = parquetWriteFile;
 
 function decode(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -84,7 +83,7 @@ test('empty column metadata lists keep their declared element types', () => {
     geospatial_statistics: { geospatial_types: [] },
   }, { name: 'shape', type: 'BYTE_ARRAY' });
   const writer = new ByteWriter();
-  parquetThrift.writeCompactStruct(writer, wire, true);
+  writeCompactStruct(writer, wire, true);
   assert.deepEqual(decode(writer.getBytes()).field_8, []);
   for (const [list, type] of [
     [wire.field_2, 5], [wire.field_8, 12], [wire.field_13, 12],

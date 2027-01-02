@@ -81,6 +81,37 @@ if (matches.length !== 1 || matches[0].amount !== amount) {
 }
 `;
 
+const integrations = `
+import { parquetSchema, FileMetaDataField } from 'parquet-typescript/format';
+import { parseParquetFooter } from 'parquet-typescript/read';
+import { encodeParquetColumns } from 'parquet-typescript/write';
+import {
+  decodeVariant, encodeVariant, isVariantScalar, variantScalar,
+} from 'parquet-typescript/variant';
+const encoded = encodeParquetColumns({
+  schema: [
+    { name: 'table', num_children: 1 },
+    { name: 'id', type: 'INT32', repetition_type: 'REQUIRED' },
+  ],
+  columns: [{ name: 'id', data: [17] }],
+  properties: { 'write.parquet.compression-codec': 'uncompressed' },
+}).bytes;
+const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.length);
+const length = view.getUint32(encoded.length - 8, true);
+const footer = parseParquetFooter(encoded.subarray(-length - 8, -8));
+if (FileMetaDataField.schema !== 'field_2' ||
+    parquetSchema(footer.metadata).children[0].element.name !== 'id' ||
+    (await readParquet(encoded))[0].id !== 17) {
+  throw new Error('Unexpected packaged column result');
+}
+const date = variantScalar({ type: 'date', value: 7 });
+const decoded = decodeVariant(encodeVariant(date));
+if (!isVariantScalar(decoded) || decoded.type !== 'date' ||
+    decoded.value !== 7) {
+  throw new Error('Unexpected packaged Variant result');
+}
+`;
+
 async function checkBrowser(installed) {
   const { chromium } = await import('playwright-core');
   const portableExercise = exercise.replace(
@@ -303,7 +334,15 @@ for await (const row of streamParquet(bytes, { columns: [...tail, 'id'] })) {
     join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmit',
     '--module', 'nodenext', '--target', 'es2024', 'smoke.mts',
   ]);
-  await writeFile(join(scratch, 'smoke.mjs'), exercise);
+  await writeFile(join(scratch, 'integrations.mts'),
+    "import { readParquet } from 'parquet-typescript';\n" + integrations);
+  run([
+    join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmit',
+    '--module', 'nodenext', '--target', 'es2024', '--isolatedModules',
+    '--typeRoots', join(root, 'node_modules/@types'), '--types', 'node',
+    'integrations.mts',
+  ]);
+  await writeFile(join(scratch, 'smoke.mjs'), exercise + integrations);
   run(['smoke.mjs']);
   for (const condition of ['browser', 'worker', 'workerd']) {
     run([`--conditions=${condition}`, 'smoke.mjs']);

@@ -4,8 +4,8 @@ import type {
   GeoEncoding,
   GeoParquetReadOptions,
   GeoParquetWriteOptions,
-  ParquetWriteOptions,
-} from '../index.js';
+} from './index.js';
+import type { ParquetWriteOptions } from '../public-write.js';
 
 const name = 'geoparquet';
 const commands = {

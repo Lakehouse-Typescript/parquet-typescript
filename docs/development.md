@@ -71,7 +71,9 @@ SHA-256 checksum in the `parquet-typescript-candidate` artifact on tag runs.
 
 | Path | What it contains |
 | --- | --- |
-| `src/index.ts` | The public reader and writer functions. |
+| `src/index.ts` | The public API for Parquet and GeoParquet. |
+| `src/public-read.ts`, `src/public-write.ts` | File, stream and batch APIs. |
+| `src/api/` | Named exports for format, read, write and variant integrations. |
 | `src/parquet/read/` | Code that reads and decodes Parquet files. |
 | `src/parquet/write/` | Code that turns rows into Parquet file bytes. |
 | `test/` | Tests and sample Parquet files. |
